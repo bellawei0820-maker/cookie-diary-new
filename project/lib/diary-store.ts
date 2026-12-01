@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { SEED_ENTRIES, type DiaryEntry } from './diary'
 
-const STORAGE_KEY = 'gd-cookie-diary-v1'
+const STORAGE_KEY = 'gd-cookie-diary-v2'
 const listeners = new Set<() => void>()
 let cache: DiaryEntry[] | null = null
 
@@ -26,7 +26,7 @@ function writeEntries(next: DiaryEntry[]) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
   } catch {
-    // Storage may be full or disabled; keep the in-memory copy so the session still works.
+    // ignore
   }
   listeners.forEach((listener) => listener())
 }
@@ -50,9 +50,9 @@ export function useDiaryEntries() {
   return useSyncExternalStore(subscribe, readEntries, () => SEED_ENTRIES)
 }
 
-/** One cookie per day: saving a date that already has a diary replaces it. */
+/** 按独立 ID 保存，同一城市、同一天去多个商场都不会再互相覆盖 */
 export function saveEntry(entry: DiaryEntry) {
-  writeEntries([...readEntries().filter((item) => item.date !== entry.date), entry])
+  writeEntries([...readEntries().filter((item) => item.id !== entry.id), entry])
 }
 
 export function deleteEntry(id: string) {
