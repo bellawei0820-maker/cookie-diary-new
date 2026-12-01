@@ -128,8 +128,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
     positionedEntries.find((item) => item.entry.id === activeEntry.id)?.coords ?? getEntryCoords(activeEntry)
 
   useEffect(() => {
-    const s = scale.get()
-    if (s <= 1.05) return
+    const s = Math.max(scale.get(), 2.2)
     const { width, height } = stageSize()
     setView(
       s,
@@ -298,7 +297,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
               )
             })}
 
-            <StrawberryPin place={pinPlaceObj} hopKey={hopKey} inverseScale={inverseScale} />
+            <StrawberryPin place={pinPlaceObj} city={activeEntry.place} hopKey={hopKey} inverseScale={inverseScale} />
           </motion.div>
         </div>
       </div>
