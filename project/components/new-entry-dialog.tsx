@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Crosshair, ImagePlus, Link2, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { Crosshair, ImagePlus, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getPlace, type DiaryEntry, type Photo } from '@/lib/diary'
 import { cn } from '@/lib/utils'
 
@@ -79,10 +79,8 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     e.preventDefault()
     const clean = (arr: Photo[]) => arr.map((p) => ({ src: p.src.trim(), caption: p.caption.trim() })).filter((p) => p.src)
     const cleanFoods = clean(foods), cleanFun = clean(fun)
-    const invalid = [...cleanFoods, ...cleanFun].find((p) => !URL_PATTERN.test(p.src))
     if (!date) return setError('请选择日期')
     if (!spot.trim()) return setError('请填写商场名称（例如：天环广场）')
-    if (invalid) return setError(`照片链接好像不对：${invalid.src.slice(0, 35)}`)
     if (!note.trim()) return setError('写一句今天的小心得吧')
     onSave({ id: `entry-${Date.now()}`, date, place, spot: spot.trim(), x: Math.round(coords.x), y: Math.round(coords.y), foods: cleanFoods, fun: cleanFun, note: note.trim() })
   }
@@ -147,20 +145,18 @@ function PhotoFields({ idPrefix, label, photos, onChange, inputClass }: { idPref
     <fieldset className="space-y-2">
       <legend className="mb-1.5 font-display text-sm text-caramel">{label}</legend>
       {photos.map((photo, index) => (
-        <div key={index} className="flex gap-2 rounded-2xl bg-[#fdf3e2] p-2">
-          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#e3c59b] bg-white">{photo.src && URL_PATTERN.test(photo.src) ? <img src={photo.src} alt="预览" className="size-full object-cover" /> : <Link2 className="size-5 text-[#c9a77d]" />}</div>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <input value={photo.src.startsWith('data:') ? '（已上传本地图片）' : photo.src} readOnly={photo.src.startsWith('data:')} onChange={(e) => update(index, { src: e.target.value })} placeholder="粘贴照片链接 https://..." className={cn(inputClass, 'py-1.5 text-sm')} />
-            <input value={photo.caption} onChange={(e) => update(index, { caption: e.target.value })} placeholder="一句话描述（选填）" className={cn(inputClass, 'py-1.5 text-sm')} />
+        <div key={index} className="flex items-center gap-2.5 rounded-2xl bg-[#fdf3e2] p-2.5">
+          <label htmlFor={`${idPrefix}-${index}`} className="flex size-16 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border-2 border-dashed border-[#d8b482] bg-white text-caramel transition hover:border-berry hover:text-berry">
+            {photo.src && URL_PATTERN.test(photo.src) ? <img src={photo.src} alt="预览" className="size-full object-cover" /> : <><Upload className="size-4" /><span className="text-[10px]">选照片</span></>}
+          </label>
+          <input id={`${idPrefix}-${index}`} type="file" accept="image/*" className="sr-only" onChange={(e) => upload(index, e.target.files?.item(0))} />
+          <div className="min-w-0 flex-1">
+            <input value={photo.caption} onChange={(e) => update(index, { caption: e.target.value })} placeholder="给这张照片写一句话描述（选填）" className={cn(inputClass, 'py-2 text-sm')} />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${idPrefix}-${index}`} title="上传本地图片" className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white text-caramel hover:text-choco"><Upload className="size-4" /></label>
-            <input id={`${idPrefix}-${index}`} type="file" accept="image/*" className="sr-only" onChange={(e) => upload(index, e.target.files?.item(0))} />
-            <button type="button" onClick={() => onChange(photos.length > 1 ? photos.filter((_, i) => i !== index) : [emptyPhoto()])} aria-label="删除" className="flex size-8 items-center justify-center rounded-full bg-white text-caramel hover:text-destructive"><Trash2 className="size-4" /></button>
-          </div>
+          <button type="button" onClick={() => onChange(photos.length > 1 ? photos.filter((_, i) => i !== index) : [emptyPhoto()])} aria-label="删除" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-caramel hover:text-destructive"><Trash2 className="size-4" /></button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...photos, emptyPhoto()])} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-caramel hover:bg-[#fde3c2]"><Plus className="size-4" />再加一张</button>
+      <button type="button" onClick={() => onChange([...photos, emptyPhoto()])} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-caramel hover:bg-[#fde3c2]"><Plus className="size-4" />再加一张照片</button>
     </fieldset>
   )
 }
