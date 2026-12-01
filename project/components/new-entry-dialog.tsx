@@ -159,7 +159,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
 
         <MiniSpotPicker place={place} coords={coords} onChangeCoords={setCoords} />
 
-        <PhotoFields
+                <PhotoFields
           idPrefix={`${formId}-food`}
           label="【🍜 今天吃的美食】照片"
           photos={foods}
@@ -202,7 +202,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         </button>
         <button
           type="submit"
-          className="strawberry-icing cookie-press flex-[2] rounded-full px-4 py-2.5 font-display text-white"
+          className="strawberry-icing cookie-press flex-grow-[2] rounded-full px-4 py-2.5 font-display text-white"
         >
           放进烤箱
         </button>
@@ -279,3 +279,129 @@ function MiniSpotPicker({
               dominantBaseline="middle"
               fontSize="9"
               fill="#8a5432"
+              opacity="0.55"
+              pointerEvents="none"
+            >
+              {p.name}
+            </text>
+          ))}
+          <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none">
+            <circle r="7" fill="#e85874" opacity="0.28" />
+            <circle r="3.8" fill="#e85874" stroke="#ffffff" strokeWidth="1.4" />
+          </g>
+        </svg>
+      </div>
+      <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+        <MapPin className="size-3 text-berry" />
+        例如广州：天河/珠江新城在「广州」字样偏右，番禺在偏下，花都在偏上
+      </p>
+    </div>
+  )
+}
+
+function PhotoFields({
+  idPrefix,
+  label,
+  photos,
+  onChange,
+  inputClass,
+}: {
+  idPrefix: string
+  label: string
+  photos: Photo[]
+  onChange: (photos: Photo[]) => void
+  inputClass: string
+}) {
+  const update = (index: number, patch: Partial<Photo>) =>
+    onChange(photos.map((photo, i) => (i === index ? { ...photo, ...patch } : photo)))
+
+  const upload = async (index: number, file: File | null | undefined) => {
+    if (!file) return
+    update(index, { src: await compressImage(file) })
+  }
+
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1.5 font-display text-sm text-caramel">{label}</legend>
+      {photos.map((photo, index) => (
+        <div key={index} className="flex gap-2 rounded-2xl bg-[#fdf3e2] p-2">
+          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#e3c59b] bg-white">
+            {photo.src && URL_PATTERN.test(photo.src) ? (
+              <img src={photo.src} alt="照片预览" className="size-full object-cover" />
+            ) : (
+              <Link2 className="size-5 text-[#c9a77d]" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <input
+              aria-label={`${label} ${index + 1} 链接`}
+              value={photo.src.startsWith('data:') ? '（已上传本地图片）' : photo.src}
+              readOnly={photo.src.startsWith('data:')}
+              onChange={(event) => update(index, { src: event.target.value })}
+              placeholder="粘贴照片链接 https://..."
+              className={cn(inputClass, 'py-1.5 text-sm')}
+            />
+            <input
+              aria-label={`${label} ${index + 1} 描述`}
+              value={photo.caption}
+              onChange={(event) => update(index, { caption: event.target.value })}
+              placeholder="一句话描述（选填）"
+              className={cn(inputClass, 'py-1.5 text-sm')}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor={`${idPrefix}-${index}`}
+              title="上传本地图片"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white text-caramel hover:text-choco"
+            >
+              <Upload className="size-4" aria-hidden="true" />
+              <span className="sr-only">上传本地图片</span>
+            </label>
+            <input
+              id={`${idPrefix}-${index}`}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => upload(index, event.target.files?.item(0))}
+            />
+            <button
+              type="button"
+              onClick={() => onChange(photos.length > 1 ? photos.filter((_, i) => i !== index) : [emptyPhoto()])}
+              aria-label="删除这张照片"
+              className="flex size-8 items-center justify-center rounded-full bg-white text-caramel hover:text-destructive"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...photos, emptyPhoto()])}
+        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-caramel hover:bg-[#fde3c2]"
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        再加一张
+      </button>
+    </fieldset>
+  )
+}
+
+async function compressImage(file: File, maxSize = 900): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.crossOrigin = 'anonymous'
+    image.src = url
+    await image.decode()
+    const ratio = Math.min(1, maxSize / Math.max(image.width, image.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(image.width * ratio)
+    canvas.height = Math.round(image.height * ratio)
+    canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.78)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
