@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Crosshair, ImagePlus, Link2, MapPin, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { Crosshair, ImagePlus, Link2, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getPlace, type DiaryEntry, type Photo } from '@/lib/diary'
 import { cn } from '@/lib/utils'
 
