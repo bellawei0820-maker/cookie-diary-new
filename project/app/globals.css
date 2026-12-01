@@ -1,0 +1,156 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-nunito), var(--font-noto-sc), 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-display: var(--font-zcool), var(--font-nunito), 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  --color-dough: var(--dough);
+  --color-dough-deep: var(--dough-deep);
+  --color-caramel: var(--caramel);
+  --color-choco: var(--choco);
+  --color-berry: var(--berry);
+  --color-cream: var(--cream);
+  --color-parchment: var(--parchment);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  --parchment: #f6ead4;
+  --dough: #ecc48e;
+  --dough-deep: #d9a15e;
+  --caramel: #b8763c;
+  --choco: #5b3420;
+  --berry: #e9677e;
+  --cream: #fff8ec;
+
+  --background: var(--parchment);
+  --foreground: var(--choco);
+  --card: var(--cream);
+  --card-foreground: var(--choco);
+  --popover: var(--cream);
+  --popover-foreground: var(--choco);
+  --primary: var(--berry);
+  --primary-foreground: #ffffff;
+  --secondary: #f3dfbf;
+  --secondary-foreground: var(--choco);
+  --muted: #f1e1c6;
+  --muted-foreground: #8a5d3d;
+  --accent: #f8d8dc;
+  --accent-foreground: var(--choco);
+  --destructive: #c8453a;
+  --border: #dcb98b;
+  --input: #dcb98b;
+  --ring: var(--berry);
+  --radius: 1rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}
+
+@layer components {
+  /* Baking-paper texture: fibrous noise + faint grease spots on warm beige. */
+  .baking-paper {
+    background-color: var(--parchment);
+    background-image:
+      radial-gradient(ellipse 60% 40% at 15% 20%, rgb(255 250 240 / 0.7), transparent 70%),
+      radial-gradient(ellipse 50% 35% at 85% 75%, rgb(230 200 160 / 0.35), transparent 70%),
+      radial-gradient(circle at 70% 15%, rgb(214 170 110 / 0.18) 0 3%, transparent 9%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.08' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.38 0 0 0 0 0.2 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* Thick, rounded biscuit with caramel rim, puffy inner light and baked underside. */
+  .cookie {
+    background: linear-gradient(180deg, #f5d5a3 0%, #ebbd80 55%, #dfa864 100%);
+    border: 2px solid var(--caramel);
+    box-shadow:
+      inset 0 3px 0 rgb(255 245 225 / 0.7),
+      inset 0 -5px 0 rgb(150 85 35 / 0.22),
+      0 5px 0 #a8652f,
+      0 10px 18px rgb(110 60 25 / 0.28);
+  }
+
+  /* Cream-icing surface used for cards and inputs. */
+  .icing {
+    background: linear-gradient(180deg, #fffbf3 0%, #fff3e0 100%);
+    border: 2px solid #e4c398;
+    box-shadow:
+      inset 0 3px 0 rgb(255 255 255 / 0.9),
+      inset 0 -4px 0 rgb(210 170 120 / 0.25),
+      0 6px 0 #d6ae7c,
+      0 16px 30px rgb(110 60 25 / 0.2);
+  }
+
+  .strawberry-icing {
+    background: linear-gradient(180deg, #ff9fb0 0%, #ef7189 60%, #dd5872 100%);
+    border: 2px solid #b8455c;
+    box-shadow:
+      inset 0 3px 0 rgb(255 225 232 / 0.75),
+      inset 0 -4px 0 rgb(140 30 55 / 0.25),
+      0 5px 0 #a63a52,
+      0 10px 18px rgb(140 40 60 / 0.3);
+  }
+
+  .cookie-press {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+  .cookie-press:active {
+    transform: translateY(4px);
+    box-shadow:
+      inset 0 3px 0 rgb(255 245 225 / 0.7),
+      inset 0 -3px 0 rgb(150 85 35 / 0.22),
+      0 1px 0 #a8652f,
+      0 4px 8px rgb(110 60 25 / 0.25);
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lined-paper {
+    background-image: repeating-linear-gradient(
+      180deg,
+      transparent 0 1.85rem,
+      rgb(220 180 130 / 0.45) 1.85rem calc(1.85rem + 1px)
+    );
+    line-height: 1.85rem;
+  }
+}
