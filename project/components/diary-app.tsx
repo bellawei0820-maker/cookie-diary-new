@@ -90,8 +90,8 @@ export function DiaryApp({ today }: { today: string }) {
           <Cookie className="size-6" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-xl text-choco sm:text-2xl">广东商场与美食饼干日记</h1>
-          <p className="hidden text-sm text-muted-foreground sm:block">同一座城也能反复打卡，把每个逛过的商场烤成小饼干</p>
+          <h1 className="truncate font-display text-xl text-choco sm:text-2xl">情侣日记</h1>
+          <p className="hidden text-sm text-muted-foreground sm:block">把我们一起走过的每座城、逛过的每家店，烤成甜甜的小饼干</p>
         </div>
         <p className="icing hidden rounded-full px-4 py-1.5 text-sm text-choco md:block">
           已烤 <strong className="font-display text-berry">{entries.length}</strong> 块 · 打卡{' '}
