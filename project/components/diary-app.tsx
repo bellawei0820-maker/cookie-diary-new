@@ -112,13 +112,10 @@ export function DiaryApp({ today }: { today: string }) {
         <section aria-label="广东省地图" className="relative min-h-[30dvh] flex-1">
           <CookieMap
             entries={entries}
-            pinPlace={activeEntry.place}
+            activeEntry={activeEntry}
             hopKey={`${activeEntry.id}-${selectedDate}`}
-            activePlace={selectedEntry?.place ?? null}
-            onSelectPlace={(placeName) => {
-              const found = entries.findLast((e) => e.place === placeName)
-              if (found) selectEntryById(found.id)
-            }}
+            hasSelectedCard={Boolean(selectedEntry)}
+            onSelectEntry={selectEntryById}
           />
         </section>
 
