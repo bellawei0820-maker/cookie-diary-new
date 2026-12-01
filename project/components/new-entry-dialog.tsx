@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Crosshair, ImagePlus, Link2, MapPin, Plus, Trash2, Upload, X } from 'lucide-react'
+import { Crosshair, ImagePlus, Link2, Loader2, MapPin, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getPlace, type DiaryEntry, type Photo } from '@/lib/diary'
 import { cn } from '@/lib/utils'
 
@@ -56,6 +56,8 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     const p = getPlace('广州')
     return { x: p.x, y: p.y }
   })
+  const [searching, setSearching] = useState(false)
+  const [searchHint, setSearchHint] = useState<string | null>(null)
   const [foods, setFoods] = useState<Photo[]>([emptyPhoto()])
   const [fun, setFun] = useState<Photo[]>([emptyPhoto()])
   const [note, setNote] = useState('')
@@ -69,8 +71,40 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
 
   const handleCityChange = (nextPlace: string) => {
     setPlace(nextPlace)
+    setSearchHint(null)
     const p = getPlace(nextPlace)
     setCoords({ x: p.x, y: p.y })
+  }
+
+  const handleSearchMall = async () => {
+    const mallName = spot.trim()
+    if (!mallName) {
+      setSearchHint('请先输入商场名字，比如：天环广场')
+      return
+    }
+    setSearching(true)
+    setSearchHint(null)
+    try {
+      const cityPrefix = place.replace(/(市|区)$/, '')
+      const query = encodeURIComponent(`广东省 ${cityPrefix} ${mallName}`)
+      const res = await fetch(`https://openstreetmap.org{query}&limit=1`)
+      const data = await res.json()
+      const hit = Array.isArray(data) ? data.at(0) : null
+      if (hit && hit.lat && hit.lon) {
+        const lat = parseFloat(hit.lat)
+        const lon = parseFloat(hit.lon)
+        const mapX = Math.max(80, Math.min(880, 100 + ((lon - 109.6) / (117.3 - 109.6)) * 760))
+        const mapY = Math.max(50, Math.min(550, 540 - ((lat - 20.2) / (25.5 - 20.2)) * 480))
+        setCoords({ x: mapX, y: mapY })
+        setSearchHint(`已自动定位到「${mallName}」，也可以在下方地图微调`)
+      } else {
+        setSearchHint('未搜到精确位置，请直接在下方迷你地图上点击商场方位')
+      }
+    } catch {
+      setSearchHint('搜索超时，请直接在下方迷你地图上点击商场方位')
+    } finally {
+      setSearching(false)
+    }
   }
 
   const handleSubmit = (event: FormEvent) => {
@@ -81,6 +115,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     const cleanFun = clean(fun)
     const invalid = [...cleanFoods, ...cleanFun].find((p) => !URL_PATTERN.test(p.src))
     if (!date) return setError('请选择日期')
+    if (!spot.trim()) return setError('请填写商场名称（例如：天环广场）')
     if (invalid) return setError(`这个照片链接好像不对：${invalid.src.slice(0, 40)}`)
     if (!note.trim()) return setError('写一句今天的小心得吧')
 
@@ -110,7 +145,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
           <h2 id="new-entry-title" className="font-display text-xl text-choco">
             烤一块新日记
           </h2>
-          <p className="text-xs text-muted-foreground">同城多个商场无限次保存，绝不覆盖</p>
+          <p className="text-xs text-muted-foreground">输入商场名自动定位，同城无限次记录</p>
         </div>
         <button
           type="button"
@@ -147,15 +182,33 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
           </label>
         </div>
 
-        <label className="block space-y-1.5">
-          <span className="font-display text-sm text-caramel">具体商场 / 景点名称</span>
-          <input
-            value={spot}
-            onChange={(event) => setSpot(event.target.value)}
-            placeholder="例如：天环广场 · 陶陶居（地图会直接显示这个名字）"
-            className={inputClass}
-          />
-        </label>
+        <div className="space-y-1.5">
+          <span className="font-display text-sm text-caramel">商场名称（只填商场，不填店名）</span>
+          <div className="flex gap-2">
+            <input
+              value={spot}
+              onChange={(event) => setSpot(event.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  handleSearchMall()
+                }
+              }}
+              placeholder="例如：天环广场、万象天地、海岸城"
+              className={inputClass}
+            />
+            <button
+              type="button"
+              onClick={handleSearchMall}
+              disabled={searching}
+              className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco"
+            >
+              {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4 text-berry" />}
+              <span>搜索定位</span>
+            </button>
+          </div>
+          {searchHint && <p className="text-xs text-berry">{searchHint}</p>}
+        </div>
 
         <MiniSpotPicker place={place} coords={coords} onChangeCoords={setCoords} />
 
@@ -175,12 +228,12 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         />
 
         <label className="block space-y-1.5">
-          <span className="font-display text-sm text-caramel">游玩心得</span>
+          <span className="font-display text-sm text-caramel">约会心得</span>
           <textarea
             value={note}
             onChange={(event) => setNote(event.target.value)}
             rows={4}
-            placeholder="今天最开心的一件小事是……"
+            placeholder="今天在商场里最开心的一件小事是……"
             className={cn(inputClass, 'resize-none')}
           />
         </label>
@@ -202,7 +255,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         </button>
         <button
           type="submit"
-          className="strawberry-icing cookie-press flex-grow-[2] rounded-full px-4 py-2.5 font-display text-white"
+          className="strawberry-icing cookie-press flex-grow-2 rounded-full px-4 py-2.5 font-display text-white"
         >
           放进烤箱
         </button>
@@ -244,10 +297,10 @@ function MiniSpotPicker({
       <div className="flex items-center justify-between text-xs">
         <span className="flex items-center gap-1 font-display text-caramel">
           <Crosshair className="size-3.5 text-berry" />
-          点击下方「{place}」放大图，精准定位商场方位
+          已定位在「{place}」区域（可直接点击红点微调）
         </span>
         <span className="text-muted-foreground">
-          坐标 ({Math.round(coords.x)}, {Math.round(coords.y)})
+          ({Math.round(coords.x)}, {Math.round(coords.y)})
         </span>
       </div>
       <div className="relative h-36 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
@@ -286,14 +339,14 @@ function MiniSpotPicker({
             </text>
           ))}
           <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none">
-            <circle r="7" fill="#e85874" opacity="0.28" />
-            <circle r="3.8" fill="#e85874" stroke="#ffffff" strokeWidth="1.4" />
+            <circle r="8" fill="#e85874" opacity="0.28" />
+            <circle r="4" fill="#e85874" stroke="#ffffff" strokeWidth="1.5" />
           </g>
         </svg>
       </div>
       <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
         <MapPin className="size-3 text-berry" />
-        例如广州：天河/珠江新城在「广州」字样偏右，番禺在偏下，花都在偏上
+        点击“搜索定位”后红点会自动跳到商场位置，也可以手动点选更准确的位置
       </p>
     </div>
   )
