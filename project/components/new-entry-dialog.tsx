@@ -129,3 +129,50 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         </div>
         <PhotoFields idPrefix={`${formId}-food`} label="【🍜 今天吃的美食】照片" photos={foods} onChange={setFoods} inputClass={inputClass} />
         <PhotoFields idPrefix={`${formId}-fun`} label="【🎡 打卡游玩】照片" photos={fun} onChange={setFun} inputClass={inputClass} />
+        <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">约会心得</span><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="今天在商场里最开心的一件小事是……" className={cn(inputClass, 'resize-none')} /></label>
+        {error && <p role="alert" className="rounded-2xl bg-[#fde4e0] px-3 py-2 text-sm text-destructive">{error}</p>}
+      </div>
+      <footer className="flex gap-3 border-t-2 border-dashed border-[#ecd2ad] px-5 py-4">
+        <button type="button" onClick={onClose} className="cookie cookie-press flex-1 rounded-full px-4 py-2.5 font-display text-choco">再想想</button>
+        <button type="submit" className="strawberry-icing cookie-press flex-grow-2 rounded-full px-4 py-2.5 font-display text-white">放进烤箱</button>
+      </footer>
+    </form>
+  )
+}
+
+function PhotoFields({ idPrefix, label, photos, onChange, inputClass }: { idPrefix: string; label: string; photos: Photo[]; onChange: (p: Photo[]) => void; inputClass: string }) {
+  const update = (i: number, patch: Partial<Photo>) => onChange(photos.map((p, idx) => (idx === i ? { ...p, ...patch } : p)))
+  const upload = async (i: number, file: File | null | undefined) => { if (file) update(i, { src: await compressImage(file) }) }
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1.5 font-display text-sm text-caramel">{label}</legend>
+      {photos.map((photo, index) => (
+        <div key={index} className="flex gap-2 rounded-2xl bg-[#fdf3e2] p-2">
+          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#e3c59b] bg-white">{photo.src && URL_PATTERN.test(photo.src) ? <img src={photo.src} alt="预览" className="size-full object-cover" /> : <Link2 className="size-5 text-[#c9a77d]" />}</div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <input value={photo.src.startsWith('data:') ? '（已上传本地图片）' : photo.src} readOnly={photo.src.startsWith('data:')} onChange={(e) => update(index, { src: e.target.value })} placeholder="粘贴照片链接 https://..." className={cn(inputClass, 'py-1.5 text-sm')} />
+            <input value={photo.caption} onChange={(e) => update(index, { caption: e.target.value })} placeholder="一句话描述（选填）" className={cn(inputClass, 'py-1.5 text-sm')} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${idPrefix}-${index}`} title="上传本地图片" className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white text-caramel hover:text-choco"><Upload className="size-4" /></label>
+            <input id={`${idPrefix}-${index}`} type="file" accept="image/*" className="sr-only" onChange={(e) => upload(index, e.target.files?.item(0))} />
+            <button type="button" onClick={() => onChange(photos.length > 1 ? photos.filter((_, i) => i !== index) : [emptyPhoto()])} aria-label="删除" className="flex size-8 items-center justify-center rounded-full bg-white text-caramel hover:text-destructive"><Trash2 className="size-4" /></button>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...photos, emptyPhoto()])} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-caramel hover:bg-[#fde3c2]"><Plus className="size-4" />再加一张</button>
+    </fieldset>
+  )
+}
+
+async function compressImage(file: File, maxSize = 900): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode()
+    const ratio = Math.min(1, maxSize / Math.max(img.width, img.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
+    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.78)
+  } finally { URL.revokeObjectURL(url) }
+}
