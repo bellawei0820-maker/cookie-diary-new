@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ImagePlus, Link2, MapPin, Plus, Trash2, Upload, X } from 'lucide-react'
-import { PLACES, type DiaryEntry, type Photo } from '@/lib/diary'
+import { Crosshair, ImagePlus, Link2, MapPin, Plus, Trash2, Upload, X } from 'lucide-react'
+import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getPlace, type DiaryEntry, type Photo } from '@/lib/diary'
 import { cn } from '@/lib/utils'
 
 type NewEntryDialogProps = {
@@ -17,7 +17,7 @@ type NewEntryDialogProps = {
 const URL_PATTERN = /^(https?:\/\/|\/|data:image\/)/i
 const emptyPhoto = (): Photo => ({ src: '', caption: '' })
 
-export function NewEntryDialog({ open, defaultDate, entries, onClose, onSave }: NewEntryDialogProps) {
+export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryDialogProps) {
   return (
     <AnimatePresence>
       {open && (
@@ -39,7 +39,7 @@ export function NewEntryDialog({ open, defaultDate, entries, onClose, onSave }: 
             transition={{ type: 'spring', stiffness: 280, damping: 26 }}
             onClick={(event) => event.stopPropagation()}
           >
-            <EntryForm defaultDate={defaultDate} entries={entries} onClose={onClose} onSave={onSave} />
+            <EntryForm defaultDate={defaultDate} onClose={onClose} onSave={onSave} />
           </motion.div>
         </motion.div>
       )}
@@ -47,11 +47,15 @@ export function NewEntryDialog({ open, defaultDate, entries, onClose, onSave }: 
   )
 }
 
-function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialogProps, 'open'>) {
+function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, 'open' | 'entries'>) {
   const formId = useId()
   const [date, setDate] = useState(defaultDate)
   const [place, setPlace] = useState('广州')
   const [spot, setSpot] = useState('')
+  const [coords, setCoords] = useState<{ x: number; y: number }>(() => {
+    const p = getPlace('广州')
+    return { x: p.x, y: p.y }
+  })
   const [foods, setFoods] = useState<Photo[]>([emptyPhoto()])
   const [fun, setFun] = useState<Photo[]>([emptyPhoto()])
   const [note, setNote] = useState('')
@@ -63,7 +67,11 @@ function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialo
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const replacing = entries.some((entry) => entry.date === date)
+  const handleCityChange = (nextPlace: string) => {
+    setPlace(nextPlace)
+    const p = getPlace(nextPlace)
+    setCoords({ x: p.x, y: p.y })
+  }
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -81,6 +89,8 @@ function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialo
       date,
       place,
       spot: spot.trim(),
+      x: Math.round(coords.x),
+      y: Math.round(coords.y),
       foods: cleanFoods,
       fun: cleanFun,
       note: note.trim(),
@@ -100,7 +110,7 @@ function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialo
           <h2 id="new-entry-title" className="font-display text-xl text-choco">
             烤一块新日记
           </h2>
-          <p className="text-xs text-muted-foreground">保存在这台设备的浏览器里，刷新也不会丢</p>
+          <p className="text-xs text-muted-foreground">同城多个商场无限次保存，绝不覆盖</p>
         </div>
         <button
           type="button"
@@ -127,7 +137,7 @@ function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialo
           </label>
           <label className="block space-y-1.5">
             <span className="font-display text-sm text-caramel">广东城市</span>
-            <select value={place} onChange={(event) => setPlace(event.target.value)} className={inputClass}>
+            <select value={place} onChange={(event) => handleCityChange(event.target.value)} className={inputClass}>
               {PLACES.map((item) => (
                 <option key={item.name} value={item.name}>
                   {item.name}
@@ -136,23 +146,18 @@ function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialo
             </select>
           </label>
         </div>
-        <p className="-mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-          <MapPin className="size-3.5 text-berry" aria-hidden="true" />
-          草莓大头针会自动飞到地图上的「{place}」
-        </p>
-        {replacing && (
-          <p className="rounded-2xl bg-accent px-3 py-2 text-xs text-[#b8455c]">这天已经有一块饼干啦，保存后会替换原来的日记。</p>
-        )}
 
         <label className="block space-y-1.5">
-          <span className="font-display text-sm text-caramel">具体地点（选填）</span>
+          <span className="font-display text-sm text-caramel">具体商场 / 景点名称</span>
           <input
             value={spot}
             onChange={(event) => setSpot(event.target.value)}
-            placeholder="例如：陶陶居 · 广州塔"
+            placeholder="例如：天环广场 · 陶陶居（地图会直接显示这个名字）"
             className={inputClass}
           />
         </label>
+
+        <MiniSpotPicker place={place} coords={coords} onChangeCoords={setCoords} />
 
         <PhotoFields
           idPrefix={`${formId}-food`}
@@ -206,110 +211,71 @@ function EntryForm({ defaultDate, entries, onClose, onSave }: Omit<NewEntryDialo
   )
 }
 
-function PhotoFields({
-  idPrefix,
-  label,
-  photos,
-  onChange,
-  inputClass,
+function MiniSpotPicker({
+  place,
+  coords,
+  onChangeCoords,
 }: {
-  idPrefix: string
-  label: string
-  photos: Photo[]
-  onChange: (photos: Photo[]) => void
-  inputClass: string
+  place: string
+  coords: { x: number; y: number }
+  onChangeCoords: (next: { x: number; y: number }) => void
 }) {
-  const update = (index: number, patch: Partial<Photo>) =>
-    onChange(photos.map((photo, i) => (i === index ? { ...photo, ...patch } : photo)))
+  const svgRef = useRef<SVGSVGElement>(null)
+  const center = getPlace(place)
 
-  const upload = async (index: number, file: File | undefined) => {
-    if (!file) return
-    update(index, { src: await compressImage(file) })
+  const zoomBoxW = 240
+  const zoomBoxH = 150
+  const vbX = Math.max(0, Math.min(MAP_WIDTH - zoomBoxW, center.x - zoomBoxW / 2))
+  const vbY = Math.max(0, Math.min(MAP_HEIGHT - zoomBoxH, center.y - zoomBoxH / 2))
+
+  const handlePick = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const svg = svgRef.current
+    if (!svg) return
+    const rect = svg.getBoundingClientRect()
+    const relX = (event.clientX - rect.left) / rect.width
+    const relY = (event.clientY - rect.top) / rect.height
+    const mapX = vbX + relX * zoomBoxW
+    const mapY = vbY + relY * zoomBoxH
+    onChangeCoords({ x: mapX, y: mapY })
   }
 
   return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1.5 font-display text-sm text-caramel">{label}</legend>
-      {photos.map((photo, index) => (
-        <div key={index} className="flex gap-2 rounded-2xl bg-[#fdf3e2] p-2">
-          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-[#e3c59b] bg-white">
-            {photo.src && URL_PATTERN.test(photo.src) ? (
-              <img src={photo.src} alt="照片预览" className="size-full object-cover" />
-            ) : (
-              <Link2 className="size-5 text-[#c9a77d]" aria-hidden="true" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <input
-              aria-label={`${label} ${index + 1} 链接`}
-              value={photo.src.startsWith('data:') ? '（已上传本地图片）' : photo.src}
-              readOnly={photo.src.startsWith('data:')}
-              onChange={(event) => update(index, { src: event.target.value })}
-              placeholder="粘贴照片链接 https://..."
-              className={cn(inputClass, 'py-1.5 text-sm')}
-            />
-            <input
-              aria-label={`${label} ${index + 1} 描述`}
-              value={photo.caption}
-              onChange={(event) => update(index, { caption: event.target.value })}
-              placeholder="一句话描述（选填）"
-              className={cn(inputClass, 'py-1.5 text-sm')}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor={`${idPrefix}-${index}`}
-              title="上传本地图片"
-              className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white text-caramel hover:text-choco"
-            >
-              <Upload className="size-4" aria-hidden="true" />
-              <span className="sr-only">上传本地图片</span>
-            </label>
-            <input
-              id={`${idPrefix}-${index}`}
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(event) => upload(index, event.target.files?.[0])}
-            />
-            <button
-              type="button"
-              onClick={() => onChange(photos.length > 1 ? photos.filter((_, i) => i !== index) : [emptyPhoto()])}
-              aria-label="删除这张照片"
-              className="flex size-8 items-center justify-center rounded-full bg-white text-caramel hover:text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </button>
-          </div>
-        </div>
-      ))}
-      <button
-        type="button"
-        onClick={() => onChange([...photos, emptyPhoto()])}
-        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-caramel hover:bg-[#fde3c2]"
-      >
-        <Plus className="size-4" aria-hidden="true" />
-        再加一张
-      </button>
-    </fieldset>
-  )
-}
-
-/** Shrinks uploads so several photos fit in localStorage's ~5MB budget. */
-async function compressImage(file: File, maxSize = 900): Promise<string> {
-  const url = URL.createObjectURL(file)
-  try {
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.src = url
-    await image.decode()
-    const ratio = Math.min(1, maxSize / Math.max(image.width, image.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(image.width * ratio)
-    canvas.height = Math.round(image.height * ratio)
-    canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.78)
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
+    <div className="space-y-1.5 rounded-2xl border-2 border-[#e8cda6] bg-[#fdf3e2] p-3">
+      <div className="flex items-center justify-between text-xs">
+        <span className="flex items-center gap-1 font-display text-caramel">
+          <Crosshair className="size-3.5 text-berry" />
+          点击下方「{place}」放大图，精准定位商场方位
+        </span>
+        <span className="text-muted-foreground">
+          坐标 ({Math.round(coords.x)}, {Math.round(coords.y)})
+        </span>
+      </div>
+      <div className="relative h-36 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
+        <svg
+          ref={svgRef}
+          viewBox={`${vbX} ${vbY} ${zoomBoxW} ${zoomBoxH}`}
+          preserveAspectRatio="none"
+          onPointerDown={handlePick}
+          className="h-full w-full cursor-crosshair touch-none"
+        >
+          {MAP_REGIONS.map((region) => {
+            const isTarget = place.startsWith(region.name)
+            return (
+              <path
+                key={region.name}
+                d={region.d}
+                fill={isTarget ? '#f2be7e' : '#f8e2bd'}
+                stroke="#fff8eb"
+                strokeWidth="1.5"
+              />
+            )
+          })}
+          {PLACES.map((p) => (
+            <text
+              key={p.name}
+              x={p.x}
+              y={p.y}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize="9"
+              fill="#8a5432"
