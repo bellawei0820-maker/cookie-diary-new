@@ -82,7 +82,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
 
   const setView = (nextScale: number, nextX: number, nextY: number, animated: boolean) => {
     const s = clamp(nextScale, MIN_SCALE, MAX_SCALE)
-    const [cx, cy] = s === MIN_SCALE ? [0, 0] : clampPan(nextX, nextY, s)
+    const [cx, cy] = s === MIN_SCALE ? new Array(2).fill(0) : clampPan(nextX, nextY, s)
     if (animated) {
       animate(scale, s, SPRING)
       animate(x, cx, SPRING)
@@ -217,7 +217,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
 
   const shortLabel = (entry: DiaryEntry) => {
     if (!entry.spot) return entry.place
-    const mainSpot = entry.spot.split(/[·・,，/]/)[0].trim()
+    const mainSpot = entry.spot.split(/[·・,，/]/).at(0)?.trim()
     return mainSpot || entry.place
   }
 
@@ -274,3 +274,182 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
                     type="button"
                     onClick={() => onSelectEntry(entry.id)}
                     onPointerDown={(event) => event.stopPropagation()}
+                    className="group absolute left-0 top-0 flex -translate-x-1/2 translate-y-1 flex-col items-center gap-0.5 focus-visible:outline-none"
+                    aria-label={`查看${entry.spot || entry.place}的日记`}
+                  >
+                    <span
+                      className={cn(
+                        'relative block size-3.5 rounded-full border-2 border-cream bg-choco shadow-[0_2px_0_#3b2012,0_3px_6px_rgba(60,30,10,0.4)] transition-transform group-hover:scale-125 group-focus-visible:ring-4 group-focus-visible:ring-berry/60',
+                        isActive && 'scale-125 bg-berry',
+                      )}
+                    >
+                      <span className="absolute left-0.5 top-0.5 size-1 rounded-full bg-white/50" />
+                    </span>
+                    <span
+                      className={cn(
+                        'max-w-[96px] truncate whitespace-nowrap rounded-full px-2 py-0.5 font-display text-[11px] text-choco transition-transform group-hover:-translate-y-0.5',
+                        isActive ? 'strawberry-icing text-white' : 'icing opacity-95',
+                      )}
+                    >
+                      {shortLabel(entry)}
+                    </span>
+                  </button>
+                </motion.div>
+              )
+            })}
+
+            <StrawberryPin place={pinPlaceObj} hopKey={hopKey} inverseScale={inverseScale} />
+          </motion.div>
+        </div>
+      </div>
+
+      <div className="absolute bottom-3 left-3 flex flex-col gap-2.5" onPointerDown={(e) => e.stopPropagation()}>
+        <MapControl label="放大" onClick={() => zoomAtCenter(1.6)}>
+          <Plus className="size-4" />
+        </MapControl>
+        <MapControl label="缩小" onClick={() => zoomAtCenter(1 / 1.6)}>
+          <Minus className="size-4" />
+        </MapControl>
+        <MapControl label="重置视角" onClick={() => setView(1, 0, 0, true)}>
+          <LocateFixed className="size-4" />
+        </MapControl>
+      </div>
+      <p className="pointer-events-none absolute bottom-3 right-3 hidden rounded-full bg-cream/80 px-3 py-1 text-xs text-muted-foreground sm:block">
+        滚轮或双指缩放查看商场点位 · 拖动查看
+      </p>
+    </div>
+  )
+}
+
+function MapControl({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-berry/50"
+    >
+      {children}
+    </button>
+  )
+}
+
+const THICKNESS = Array.from({ length: 9 }, (_, i) => 9 - i)
+
+function CookieProvinceSvg({
+  visitedRegions,
+  activeRegion,
+  onSelectEntry,
+}: {
+  visitedRegions: Map<string, string>
+  activeRegion: string | null
+  onSelectEntry: (id: string) => void
+}) {
+  return (
+    <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="absolute inset-0 h-full w-full overflow-visible">
+      <defs>
+        <g id="gd-shape">
+          {MAP_REGIONS.map((region) => (
+            <path key={region.name} d={region.d} />
+          ))}
+        </g>
+        <linearGradient id="dough-top" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor="#f8dcad" />
+          <stop offset="1" stopColor="#e8b676" />
+        </linearGradient>
+        <linearGradient id="dough-baked" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor="#efc283" />
+          <stop offset="1" stopColor="#d3924c" />
+        </linearGradient>
+        <linearGradient id="dough-active" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor="#ffd0d7" />
+          <stop offset="1" stopColor="#f08aa0" />
+        </linearGradient>
+        <pattern id="speckle" width="46" height="46" patternUnits="userSpaceOnUse">
+          <circle cx="7" cy="9" r="1.4" fill="#a8652f" opacity="0.35" />
+          <circle cx="31" cy="5" r="0.9" fill="#a8652f" opacity="0.3" />
+          <circle cx="22" cy="27" r="1.6" fill="#8f5326" opacity="0.28" />
+          <circle cx="40" cy="36" r="1.1" fill="#a8652f" opacity="0.32" />
+          <circle cx="11" cy="38" r="0.8" fill="#fff4de" opacity="0.7" />
+          <circle cx="36" cy="19" r="0.9" fill="#fff4de" opacity="0.6" />
+        </pattern>
+        <filter id="ground-shadow" x="-10%" y="-10%" width="120%" height="130%">
+          <feGaussianBlur stdDeviation="9" />
+        </filter>
+        <filter id="puffy" x="-5%" y="-5%" width="110%" height="110%">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur" />
+          <feSpecularLighting
+            in="blur"
+            surfaceScale="5"
+            specularConstant="0.75"
+            specularExponent="16"
+            lightingColor="#fff4e2"
+            result="spec"
+          >
+            <fePointLight x="250" y="-250" z="420" />
+          </feSpecularLighting>
+          <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
+          <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.55" k4="0" />
+        </filter>
+      </defs>
+
+      <use href="#gd-shape" fill="#6b3a1c" opacity="0.32" transform="translate(10 22)" filter="url(#ground-shadow)" />
+      {THICKNESS.map((offset) => (
+        <use
+          key={offset}
+          href="#gd-shape"
+          transform={`translate(0 ${offset})`}
+          fill={offset > 6 ? '#9a5a28' : '#b8763c'}
+          stroke={offset > 6 ? '#9a5a28' : '#b8763c'}
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+      ))}
+
+      <g filter="url(#puffy)">
+        {MAP_REGIONS.map((region) => {
+          const entryId = visitedRegions.get(region.name)
+          const isActive = region.name === activeRegion
+          return (
+            <path
+              key={region.name}
+              d={region.d}
+              fill={isActive ? 'url(#dough-active)' : entryId ? 'url(#dough-baked)' : 'url(#dough-top)'}
+              stroke="#fff3dd"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+              className={cn(
+                'transition-[fill] duration-500',
+                entryId && 'cursor-pointer hover:brightness-105',
+              )}
+              onClick={entryId ? () => onSelectEntry(entryId) : undefined}
+            >
+              <title>{region.name}</title>
+            </path>
+          )
+        })}
+        <use href="#gd-shape" fill="url(#speckle)" pointerEvents="none" />
+      </g>
+
+      <g pointerEvents="none" className="font-display">
+        {PLACES.filter((place) => MAP_REGIONS.some((region) => region.name === place.name)).map((place) =>
+          visitedRegions.has(place.name) ? null : (
+            <text
+              key={place.name}
+              x={place.x}
+              y={place.y}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize="15"
+              fill="#8a5432"
+              opacity="0.6"
+            >
+              {place.name}
+            </text>
+          ),
+        )}
+      </g>
+    </svg>
+  )
+}
