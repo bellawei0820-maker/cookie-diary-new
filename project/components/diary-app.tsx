@@ -30,38 +30,51 @@ export function DiaryApp({ today }: { today: string }) {
   const isDesktop = useIsDesktop()
   const latestSeed = SEED_ENTRIES[SEED_ENTRIES.length - 1]
 
+  const [selectedId, setSelectedId] = useState<string>(latestSeed.id)
   const [selectedDate, setSelectedDate] = useState(latestSeed.date)
-  const [lastPlace, setLastPlace] = useState(latestSeed.place)
   const [cardOpen, setCardOpen] = useState(true)
   const [lightbox, setLightbox] = useState<{ photos: Photo[]; index: number | null }>({ photos: [], index: null })
   const [dialog, setDialog] = useState<{ open: boolean; date: string }>({ open: false, date: today })
 
-  const selectedEntry = entries.find((entry) => entry.date === selectedDate)
-  const pinPlace = selectedEntry?.place ?? lastPlace
-  const cities = new Set(entries.map((entry) => entry.place)).size
+  const selectedEntry =
+    entries.find((entry) => entry.id === selectedId) ?? entries.find((entry) => entry.date === selectedDate)
+  const activeEntry = selectedEntry ?? entries[entries.length - 1] ?? latestSeed
+  const spotsCount = new Set(entries.map((entry) => entry.spot || entry.place)).size
 
   const selectDate = (date: string) => {
-    const entry = entries.find((item) => item.date === date)
+    const dayEntries = entries.filter((item) => item.date === date)
     setSelectedDate(date)
-    if (entry) setLastPlace(entry.place)
+    if (dayEntries.length > 0) {
+      const currentIndex = dayEntries.findIndex((item) => item.id === selectedId)
+      const nextEntry = dayEntries[(currentIndex + 1) % dayEntries.length]
+      setSelectedId(nextEntry.id)
+    } else {
+      setSelectedId('')
+    }
     setCardOpen(true)
   }
 
-  const selectPlace = (place: string) => {
-    const latest = entries.findLast((entry) => entry.place === place)
-    if (latest) selectDate(latest.date)
+  const selectEntryById = (id: string) => {
+    const target = entries.find((item) => item.id === id)
+    if (target) {
+      setSelectedId(target.id)
+      setSelectedDate(target.date)
+      setCardOpen(true)
+    }
   }
 
   const handleSave = (entry: DiaryEntry) => {
     saveEntry(entry)
     setDialog((current) => ({ ...current, open: false }))
+    setSelectedId(entry.id)
     setSelectedDate(entry.date)
-    setLastPlace(entry.place)
     setCardOpen(true)
   }
 
   const handleDelete = (entry: DiaryEntry) => {
-    if (window.confirm(`确定要把 ${entry.date} 的这块饼干吃掉（删除）吗？`)) deleteEntry(entry.id)
+    if (window.confirm(`确定要把 ${entry.date}「${entry.spot || entry.place}」的这块饼干吃掉（删除）吗？`)) {
+      deleteEntry(entry.id)
+    }
   }
 
   const closeDialog = useCallback(() => setDialog((current) => ({ ...current, open: false })), [])
@@ -77,12 +90,12 @@ export function DiaryApp({ today }: { today: string }) {
           <Cookie className="size-6" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-xl text-choco sm:text-2xl">广东饼干地图日记</h1>
-          <p className="hidden text-sm text-muted-foreground sm:block">把每一天的吃喝玩乐，烤成一块香香的小饼干</p>
+          <h1 className="truncate font-display text-xl text-choco sm:text-2xl">广东商场与美食饼干日记</h1>
+          <p className="hidden text-sm text-muted-foreground sm:block">同一座城也能反复打卡，把每个逛过的商场烤成小饼干</p>
         </div>
         <p className="icing hidden rounded-full px-4 py-1.5 text-sm text-choco md:block">
-          已烤 <strong className="font-display text-berry">{entries.length}</strong> 块 · 走过{' '}
-          <strong className="font-display text-berry">{cities}</strong> 座城
+          已烤 <strong className="font-display text-berry">{entries.length}</strong> 块 · 打卡{' '}
+          <strong className="font-display text-berry">{spotsCount}</strong> 个好去处
         </p>
         <button
           type="button"
@@ -99,17 +112,20 @@ export function DiaryApp({ today }: { today: string }) {
         <section aria-label="广东省地图" className="relative min-h-[30dvh] flex-1">
           <CookieMap
             entries={entries}
-            pinPlace={pinPlace}
-            hopKey={`${pinPlace}-${selectedDate}`}
+            pinPlace={activeEntry.place}
+            hopKey={`${activeEntry.id}-${selectedDate}`}
             activePlace={selectedEntry?.place ?? null}
-            onSelectPlace={selectPlace}
+            onSelectPlace={(placeName) => {
+              const found = entries.findLast((e) => e.place === placeName)
+              if (found) selectEntryById(found.id)
+            }}
           />
         </section>
 
         <AnimatePresence mode="wait" initial={false}>
           {cardOpen && (
             <motion.div
-              key={selectedDate}
+              key={selectedId || selectedDate}
               className="max-h-[46dvh] min-h-0 shrink-0 lg:max-h-none lg:w-[420px] lg:py-2"
               initial={isDesktop ? { opacity: 0, x: 60, rotate: 2 } : { opacity: 0, y: 60 }}
               animate={{ opacity: 1, x: 0, y: 0, rotate: 0 }}
