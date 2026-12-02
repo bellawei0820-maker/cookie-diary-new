@@ -15,16 +15,7 @@ const HOME_STORAGE_KEY = 'couple-diary-home-coords'
 function gpsToCookieCoords(lng: number, lat: number) {
   const x = Math.round(466 + (lng - 113.2644) * 86)
   const y = Math.round(352 - (lat - 23.1291) * 94)
-  return { x: Math.max(80, Math.min(MAP_WIDTH - 80, x)), y: Math.max(60, Math.min(MAP_HEIGHT - 60, y)) }
-}
-
-function mapCityName(cityname: string, adname: string): string {
-  const full = `${cityname}${adname}`
-  if (full.includes('佛山') || full.includes('顺德')) return '佛山顺德'
-  if (full.includes('深圳')) return '深圳'
-  if (full.includes('珠海') || full.includes('东澳')) return '珠海'
-  if (full.includes('汕头') || full.includes('南澳')) return '汕头南澳岛'
-  return '广州'
+  return { x: Math.max(60, Math.min(MAP_WIDTH - 60, x)), y: Math.max(50, Math.min(MAP_HEIGHT - 50, y)) }
 }
 
 export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryDialogProps) {
@@ -84,29 +75,21 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     }
   }
 
-  const onCityChange = (next: string) => {
-    setPlace(next)
-    setHint(null)
-    setPois([])
-    const p = getPlace(next)
-    setCoords({ x: p.x, y: p.y })
-  }
-
+  // 全网自由检索，不再限制特定城市
   const onSearchAmap = async () => {
     const raw = spot.trim()
     if (!raw) return setHint('请先输入店铺、街道、商场或景点名称')
     setSearching(true)
     setPois([])
     try {
-      const cityQuery = isHome ? '广州' : place.replace('顺德', '').replace('南澳岛', '')
-      const url = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(raw)}&city=${encodeURIComponent(cityQuery)}&citylimit=false&offset=6&extensions=base`
+      const url = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(raw)}&offset=6&extensions=base`
       const res = await fetch(url)
       const data = await res.json()
       if (data.status === '1' && Array.isArray(data.pois) && data.pois.length > 0) {
         setPois(data.pois)
         setHint(`高德地图为你找到 ${data.pois.length} 个真实地点，点击下方列表即可精准落点：`)
       } else {
-        setHint('高德未找到完全匹配名称，可换个关键词再搜，或直接点击下方地图标点')
+        setHint('高德未找到匹配名称，可加上城市名再搜（如“东莞松山湖”），或直接点击下方地图标点')
       }
     } catch {
       setHint('网络波动，请稍后重试或直接点击下方地图标点')
@@ -121,8 +104,8 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     const lat = Number(latStr)
     if (!Number.isNaN(lng) && !Number.isNaN(lat)) {
       const mapped = gpsToCookieCoords(lng, lat)
-      const detectedCity = isHome ? '广州' : mapCityName(poi.cityname || '', poi.adname || '')
-      setPlace(detectedCity)
+      const cleanCity = (poi.cityname || '广州').replace('市', '')
+      setPlace(isHome ? '广州' : cleanCity)
       setCoords(mapped)
       setSpot(poi.name)
       setPois([])
@@ -161,13 +144,12 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     })
   }
 
-  const center = getPlace(place)
-  const vbX = Math.max(0, Math.min(MAP_WIDTH - 200, center.x - 100))
-  const vbY = Math.max(0, Math.min(MAP_HEIGHT - 130, center.y - 65))
+  const vbX = Math.max(0, Math.min(MAP_WIDTH - 240, coords.x - 120))
+  const vbY = Math.max(0, Math.min(MAP_HEIGHT - 150, coords.y - 75))
   const handlePick = (e: ReactPointerEvent<SVGSVGElement>) => {
     const rect = svgRef.current?.getBoundingClientRect()
     if (!rect) return
-    const next = { x: vbX + ((e.clientX - rect.left) / rect.width) * 200, y: vbY + ((e.clientY - rect.top) / rect.height) * 130 }
+    const next = { x: vbX + ((e.clientX - rect.left) / rect.width) * 240, y: vbY + ((e.clientY - rect.top) / rect.height) * 150 }
     setCoords(next)
     if (isHome) {
       try { localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(next)) } catch {}
@@ -180,7 +162,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
       <header className="flex items-center gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <span className="cookie flex size-10 items-center justify-center rounded-full text-choco"><ImagePlus className="size-5" /></span>
-        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">已接入高德真实地点搜索，选完自动精准定位</p></div>
+        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">自由搜索任意城市地点，选完自动精准定位</p></div>
         <button type="button" onClick={onClose} aria-label="关闭" className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco"><X className="size-4" /></button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -188,19 +170,11 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
           <button type="button" onClick={() => toggleHomeMode(false)} className={cn('rounded-xl py-2 font-display text-sm transition', !isHome ? 'strawberry-icing text-white shadow-sm' : 'text-choco hover:bg-white/60')}>🎡 出门逛街 / 游玩</button>
           <button type="button" onClick={() => toggleHomeMode(true)} className={cn('flex items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm transition', isHome ? 'bg-orange-500 text-white shadow-sm' : 'text-choco hover:bg-white/60')}><Home className="size-4" /><span>🏠 回家 / 宅家约会</span></button>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">日期</span><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} /></label>
-          {!isHome && (
-            <label className="block space-y-1.5">
-              <span className="font-display text-sm text-caramel">优先搜索城市</span>
-              <select value={place} onChange={(e) => onCityChange(e.target.value)} className={inputClass}>{PLACES.map((item) => (<option key={item.name} value={item.name}>{item.name}</option>))}</select>
-            </label>
-          )}
-        </div>
+        <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">日期</span><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} /></label>
         <div className="space-y-1.5">
-          <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（或直接点地图定在家里）' : '高德地点搜索（支持任意店铺 / 街道 / 景点）'}</span>
+          <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（或直接点地图定在家里）' : '高德地点搜索（支持任意城市 / 店铺 / 景点）'}</span>
           <div className="flex gap-2">
-            <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }} placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '如：东山口庙前西街、陶陶居、海珠湿地'} className={inputClass} />
+            <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }} placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '输入任何地点，如：东山口、松山湖、长隆、南澳岛'} className={inputClass} />
             <button type="button" disabled={searching} onClick={() => void onSearchAmap()} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
               {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
               <span>{searching ? '搜索中' : '高德搜索'}</span>
@@ -224,9 +198,9 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
           </ul>
         )}
         <div className="space-y-1.5 rounded-2xl border-2 border-[#e8cda6] bg-[#fdf3e2] p-3">
-          <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-display text-caramel"><Crosshair className="size-3.5 text-berry" />{isHome ? '已锁定「温暖小家」方位（可点击微调）' : `已定位在「${place}」（点击微调）`}</span><span className="text-muted-foreground">({Math.round(coords.x)}, {Math.round(coords.y)})</span></div>
+          <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-display text-caramel"><Crosshair className="size-3.5 text-berry" />{isHome ? '已锁定「温暖小家」方位（可点击微调）' : `当前方位「${place}」（点击地图可微调）`}</span><span className="text-muted-foreground">({Math.round(coords.x)}, {Math.round(coords.y)})</span></div>
           <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
-            <svg ref={svgRef} viewBox={`${vbX} ${vbY} 200 130`} preserveAspectRatio="none" onPointerDown={handlePick} className="h-full w-full cursor-crosshair touch-none">
+            <svg ref={svgRef} viewBox={`${vbX} ${vbY} 240 150`} preserveAspectRatio="none" onPointerDown={handlePick} className="h-full w-full cursor-crosshair touch-none">
               {MAP_REGIONS.map((r) => (<path key={r.name} d={r.d} fill={place.startsWith(r.name) ? '#f08aa0' : '#efc283'} stroke="#fff3dd" strokeWidth="1.5" />))}
               {PLACES.map((p) => (<text key={p.name} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize="9" fill="#8a5432" opacity="0.6" pointerEvents="none">{p.name}</text>))}
               <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none"><circle r="8" fill="#e85874" opacity="0.28" /><circle r="4" fill="#e85874" stroke="#ffffff" strokeWidth="1.5" /></g>
