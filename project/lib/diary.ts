@@ -19,13 +19,7 @@ export type Place = { name: string; x: number; y: number }
 
 export const MAP_WIDTH = mapData.width
 export const MAP_HEIGHT = mapData.height
-
-// 五城专属版图：广州、佛山顺德、深圳、珠海（含东澳岛）、汕头（含南澳岛）
-const TARGET_CITIES = ['广州', '佛山', '深圳', '珠海', '汕头']
-
-export const MAP_REGIONS = (mapData.regions as { name: string; d: string }[]).filter((r) =>
-  TARGET_CITIES.some((city) => r.name.startsWith(city)),
-)
+export const MAP_REGIONS = mapData.regions as { name: string; d: string }[]
 
 export const PLACES: Place[] = [
   { name: '广州', x: 468, y: 350 },
@@ -54,18 +48,10 @@ export function getEntryCoords(entry: DiaryEntry): { x: number; y: number } {
 }
 
 export function regionOf(placeName: string) {
-  if (placeName.includes('佛山') || placeName.includes('顺德')) {
-    return MAP_REGIONS.find((r) => r.name.startsWith('佛山'))?.name ?? '佛山'
-  }
-  if (placeName.includes('汕头') || placeName.includes('南澳')) {
-    return MAP_REGIONS.find((r) => r.name.startsWith('汕头'))?.name ?? '汕头'
-  }
-  if (placeName.includes('珠海') || placeName.includes('东澳')) {
-    return MAP_REGIONS.find((r) => r.name.startsWith('珠海'))?.name ?? '珠海'
-  }
-  if (placeName.includes('深圳')) {
-    return MAP_REGIONS.find((r) => r.name.startsWith('深圳'))?.name ?? '深圳'
-  }
+  if (placeName.includes('佛山') || placeName.includes('顺德')) return '佛山'
+  if (placeName.includes('汕头') || placeName.includes('南澳')) return '汕头'
+  if (placeName.includes('珠海') || placeName.includes('东澳')) return '珠海'
+  if (placeName.includes('深圳')) return '深圳'
   return MAP_REGIONS.find((region) => placeName.startsWith(region.name))?.name ?? placeName
 }
 
