@@ -18,6 +18,36 @@ function gpsToCookieCoords(lng: number, lat: number) {
   return { x: Math.max(60, Math.min(MAP_WIDTH - 60, x)), y: Math.max(50, Math.min(MAP_HEIGHT - 50, y)) }
 }
 
+// 通过 JSONP 跨域调用高德地点搜索，100% 绕过 HTTPS 浏览器跨域限制
+function searchAmapJsonp(keywords: string): Promise<{ status: string; info?: string; pois?: AmapPoi[] }> {
+  return new Promise((resolve, reject) => {
+    const cbName = `__amap_cb_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+    const script = document.createElement('script')
+    const timer = window.setTimeout(() => {
+      cleanup()
+      reject(new Error('请求超时'))
+    }, 8000)
+
+    const cleanup = () => {
+      window.clearTimeout(timer)
+      delete (window as unknown as Record<string, unknown>)[cbName]
+      script.remove()
+    }
+
+    ;(window as unknown as Record<string, unknown>)[cbName] = (data: { status: string; info?: string; pois?: AmapPoi[] }) => {
+      cleanup()
+      resolve(data)
+    }
+
+    script.src = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(keywords)}&offset=6&extensions=base&callback=${cbName}`
+    script.onerror = () => {
+      cleanup()
+      reject(new Error('脚本加载失败'))
+    }
+    document.body.appendChild(script)
+  })
+}
+
 export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryDialogProps) {
   return (
     <AnimatePresence>
@@ -75,24 +105,23 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     }
   }
 
-  // 全网自由检索，不再限制特定城市
   const onSearchAmap = async () => {
     const raw = spot.trim()
     if (!raw) return setHint('请先输入店铺、街道、商场或景点名称')
     setSearching(true)
     setPois([])
     try {
-      const url = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(raw)}&offset=6&extensions=base`
-      const res = await fetch(url)
-      const data = await res.json()
+      const data = await searchAmapJsonp(raw)
       if (data.status === '1' && Array.isArray(data.pois) && data.pois.length > 0) {
         setPois(data.pois)
-        setHint(`高德地图为你找到 ${data.pois.length} 个真实地点，点击下方列表即可精准落点：`)
+        setHint(`高德为你找到 ${data.pois.length} 个真实地点，点击下方列表即可精准落点：`)
+      } else if (data.status !== '1') {
+        setHint(`高德提示：${data.info || '密钥权限异常'}，可直接点击下方地图标点`)
       } else {
-        setHint('高德未找到匹配名称，可加上城市名再搜（如“东莞松山湖”），或直接点击下方地图标点')
+        setHint('未找到匹配地点，可换个关键词再搜，或直接点击下方地图标点')
       }
     } catch {
-      setHint('网络波动，请稍后重试或直接点击下方地图标点')
+      setHint('高德连接超时，可直接点击下方地图标点')
     } finally {
       setSearching(false)
     }
@@ -174,7 +203,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         <div className="space-y-1.5">
           <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（或直接点地图定在家里）' : '高德地点搜索（支持任意城市 / 店铺 / 景点）'}</span>
           <div className="flex gap-2">
-            <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }} placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '输入任何地点，如：东山口、松山湖、长隆、南澳岛'} className={inputClass} />
+            <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }} placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '输入任何地点，如：佛山山姆、东山口、南澳岛'} className={inputClass} />
             <button type="button" disabled={searching} onClick={() => void onSearchAmap()} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
               {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
               <span>{searching ? '搜索中' : '高德搜索'}</span>
