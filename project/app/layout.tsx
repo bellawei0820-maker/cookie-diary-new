@@ -1,52 +1,34 @@
+import type { Metadata } from 'next'
+import { ZCOOL_KuaiLe, Noto_Sans_SC } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
-import type { Metadata, Viewport } from 'next'
-import { Noto_Sans_SC, Nunito, ZCOOL_KuaiLe } from 'next/font/google'
 import './globals.css'
 
-const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito' })
-const notoSC = Noto_Sans_SC({ weight: ['400', '600', '700'], subsets: ['latin'], variable: '--font-noto-sc', preload: false })
-const zcool = ZCOOL_KuaiLe({ weight: '400', subsets: ['latin'], variable: '--font-zcool', preload: false })
+const displayFont = ZCOOL_KuaiLe({
+  weight: '400',
+  subsets: ['latin'],
+  variable: '--font-display',
+})
+
+const bodyFont = Noto_Sans_SC({
+  weight: ['400', '500', '700'],
+  subsets: ['latin'],
+  variable: '--font-sans',
+})
 
 export const metadata: Metadata = {
-  title: '广东饼干地图日记',
-  description: '一份治愈系的广东省 3D 饼干地图手账：用草莓大头针记录每一天的吃喝玩乐。',
-  generator: 'v0.app',
+  title: '我们的情侣日记 · 甜甜小饼干足迹',
+  description: '走过的每座城与宅家日常，烤成甜甜小饼干',
   icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
+    icon: "data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍪</text></svg>",
   },
 }
 
-export const viewport: Viewport = {
-  colorScheme: 'light',
-  themeColor: '#f6ead4',
-  width: 'device-width',
-  initialScale: 1,
-}
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN" className={`${nunito.variable} ${notoSC.variable} ${zcool.variable}`}>
-      <body className="antialiased">
+    <html lang="zh-CN" className={`${displayFont.variable} ${bodyFont.variable}`}>
+      <body className="font-sans antialiased">
         {children}
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        <Analytics />
       </body>
     </html>
   )
