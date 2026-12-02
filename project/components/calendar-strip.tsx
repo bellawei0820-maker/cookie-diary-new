@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarHeart, ChevronLeft, ChevronRight } from 'lucide-react'
-import { parseISODate, toISODate, type DiaryEntry } from '@/lib/diary'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { toISODate, type DiaryEntry } from '@/lib/diary'
 import { cn } from '@/lib/utils'
 
 type CalendarStripProps = {
@@ -12,14 +12,11 @@ type CalendarStripProps = {
   onSelect: (date: string) => void
 }
 
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const WEEK_HEADERS = ['日', '一', '二', '三', '四', '五', '六']
 
 export function CalendarStrip({ entries, selectedDate, today, onSelect }: CalendarStripProps) {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef(new Map<string, HTMLButtonElement>())
-
-  // 当前展示的月份（默认跟随当前选中的日期所在月份）
   const [viewMonth, setViewMonth] = useState(() => selectedDate.slice(0, 7))
+  const touchStartX = useRef<number | null>(null)
 
   useEffect(() => {
     if (selectedDate && !selectedDate.startsWith(viewMonth)) {
@@ -28,7 +25,6 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate])
 
-  // 统计每天的约会记录
   const entriesByDate = useMemo(() => {
     const map = new Map<string, DiaryEntry[]>()
     for (const entry of entries) {
@@ -39,27 +35,17 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
     return map
   }, [entries])
 
-  // 生成当前月份完整每一天（1 号 ~ 月底）
-  const monthDays = useMemo(() => {
+  // 生成标准 7 列月历网格（包含月初空白占位）
+  const calendarCells = useMemo(() => {
     const [y, m] = viewMonth.split('-').map(Number)
+    const firstDay = new Date(y, m - 1, 1).getDay()
     const daysCount = new Date(y, m, 0).getDate()
-    return Array.from({ length: daysCount }, (_, i) => {
-      const d = new Date(y, m - 1, i + 1)
-      return {
-        iso: toISODate(d),
-        dayNum: i + 1,
-        weekday: WEEKDAYS[d.getDay()],
-      }
-    })
-  }, [viewMonth])
-
-  // 自动将选中的日期丝滑滑动到视野中央
-  useEffect(() => {
-    const target = itemRefs.current.get(selectedDate)
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    const cells: Array<{ iso: string; day: number } | null> = Array.from({ length: firstDay }, () => null)
+    for (let d = 1; d <= daysCount; d++) {
+      cells.push({ iso: toISODate(new Date(y, m - 1, d)), day: d })
     }
-  }, [selectedDate, viewMonth])
+    return cells
+  }, [viewMonth])
 
   const shiftMonth = (delta: number) => {
     const [y, m] = viewMonth.split('-').map(Number)
@@ -70,97 +56,86 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
   const [yearStr, monthStr] = viewMonth.split('-')
 
   return (
-    <section aria-label="完整约会月历" className="icing flex items-center gap-2 rounded-[2rem] px-3 py-2.5 sm:px-4">
-      {/* 左侧月份切换与标题 */}
-      <div className="flex shrink-0 items-center gap-1 border-r-2 border-dashed border-[#ecd2ad] pr-2.5">
+    <aside
+      aria-label="迷你约会月历"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0].clientX
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return
+        const diff = e.changedTouches[0].clientX - touchStartX.current
+        if (Math.abs(diff) > 36) shiftMonth(diff < 0 ? 1 : -1)
+        touchStartX.current = null
+      }}
+      className="icing w-[228px] select-none rounded-[1.5rem] p-3 shadow-[0_8px_24px_rgba(110,60,20,0.16)] backdrop-blur-sm sm:w-[248px]"
+    >
+      {/* 顶部月份切换栏 */}
+      <div className="mb-2 flex items-center justify-between border-b border-dashed border-[#e5c69b] pb-1.5">
         <button
           type="button"
           onClick={() => shiftMonth(-1)}
           aria-label="上个月"
-          className="cookie cookie-press flex size-7 items-center justify-center rounded-full text-choco"
+          className="cookie cookie-press flex size-6 items-center justify-center rounded-full text-choco"
         >
-          <ChevronLeft className="size-4" />
+          <ChevronLeft className="size-3.5" />
         </button>
-        <div className="flex flex-col items-center px-1 text-center">
-          <span className="flex items-center gap-1 font-display text-xs text-berry sm:text-sm">
-            <CalendarHeart className="size-3.5 shrink-0" />
-            <span>
-              {yearStr}.{Number(monthStr)}月
-            </span>
+        <div className="text-center">
+          <span className="font-display text-xs text-choco sm:text-sm">
+            {yearStr}年{Number(monthStr)}月
           </span>
-          <span className="text-[10px] text-caramel">共 {entries.length} 天记录</span>
+          <span className="ml-1.5 rounded-full bg-[#fdf3e2] px-1.5 py-0.5 text-[10px] text-caramel">
+            {entries.length}天
+          </span>
         </div>
         <button
           type="button"
           onClick={() => shiftMonth(1)}
           aria-label="下个月"
-          className="cookie cookie-press flex size-7 items-center justify-center rounded-full text-choco"
+          className="cookie cookie-press flex size-6 items-center justify-center rounded-full text-choco"
         >
-          <ChevronRight className="size-4" />
+          <ChevronRight className="size-3.5" />
         </button>
       </div>
 
-      {/* 完整月历横向可滑动轨道 */}
-      <div
-        ref={scrollRef}
-        className="flex min-w-0 flex-1 touch-pan-x items-center gap-2 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {monthDays.map(({ iso, dayNum, weekday }) => {
-          const dayEntries = entriesByDate.get(iso) ?? []
-          const hasRecord = dayEntries.length > 0
-          const isSelected = iso === selectedDate
-          const isToday = iso === today
-          const firstEntry = dayEntries[0]
-          const tagText = firstEntry ? (firstEntry.isHome ? '🏠 在家' : firstEntry.spot || firstEntry.place) : weekday
+      {/* 星期表头 */}
+      <div className="mb-1 grid grid-cols-7 text-center text-[10px] font-medium text-caramel">
+        {WEEK_HEADERS.map((w) => (
+          <span key={w}>{w}</span>
+        ))}
+      </div>
+
+      {/* 标准 7 列紧凑日期网格（有记录自动变为深焦糖曲奇色） */}
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {calendarCells.map((cell, idx) => {
+          if (!cell) return <span key={`empty-${idx}`} className="size-6 sm:size-7" />
+          const hasRecord = (entriesByDate.get(cell.iso)?.length ?? 0) > 0
+          const isSelected = cell.iso === selectedDate
+          const isToday = cell.iso === today
 
           return (
             <button
-              key={iso}
-              ref={(el) => {
-                if (el) itemRefs.current.set(iso, el)
-                else itemRefs.current.delete(iso)
-              }}
+              key={cell.iso}
               type="button"
-              onClick={() => onSelect(iso)}
+              onClick={() => onSelect(cell.iso)}
+              title={hasRecord ? `${cell.iso} · 有约会记录` : cell.iso}
               className={cn(
-                'group flex shrink-0 flex-col items-center gap-1 rounded-2xl px-1.5 py-1 transition-transform',
-                isSelected ? 'scale-105' : 'hover:scale-105',
+                'relative mx-auto flex size-6 items-center justify-center rounded-full text-[11px] transition-transform hover:scale-110 sm:size-7',
+                isSelected
+                  ? 'strawberry-icing font-display text-white shadow-sm'
+                  : hasRecord
+                    ? 'bg-gradient-to-b from-[#b8763c] to-[#7c4318] font-display text-white shadow-[0_2px_0_#592d0e]'
+                    : 'text-choco/80 hover:bg-[#fae8cb]',
               )}
             >
-              {/* 圆饼干日期按钮：有记录为深色曲奇，无记录为浅奶油色 */}
-              <span
-                className={cn(
-                  'relative flex size-10 items-center justify-center rounded-full font-display text-sm transition-all',
-                  isSelected
-                    ? 'strawberry-icing text-white ring-2 ring-berry/40'
-                    : hasRecord
-                      ? 'bg-gradient-to-b from-[#b8763c] to-[#7c4318] text-white shadow-[0_3px_0_#592d0e,0_4px_8px_rgba(90,45,15,0.25)]'
-                      : 'border border-[#e6cba5] bg-[#fdf3e2] text-choco/75 hover:bg-[#fae8cb]',
-                )}
-              >
-                {dayNum}
-                {isToday && !isSelected && (
-                  <span className="absolute -top-0.5 right-0 size-2 rounded-full border border-white bg-berry" title="今天" />
-                )}
-              </span>
-
-              {/* 下方标签：有记录显示地点，无记录显示星期几 */}
-              <span
-                className={cn(
-                  'max-w-[54px] truncate rounded-full px-1.5 py-0.5 text-[10px] leading-none',
-                  isSelected
-                    ? 'strawberry-icing font-display text-white'
-                    : hasRecord
-                      ? 'bg-[#7c4318] font-display text-white'
-                      : 'text-muted-foreground',
-                )}
-              >
-                {tagText}
-              </span>
+              {cell.day}
+              {isToday && !isSelected && (
+                <span className="absolute -bottom-0.5 size-1 rounded-full bg-berry" />
+              )}
             </button>
           )
         })}
       </div>
-    </section>
+    </aside>
   )
 }
