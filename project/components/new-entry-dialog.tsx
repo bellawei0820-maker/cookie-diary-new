@@ -10,17 +10,26 @@ type NewEntryDialogProps = { open: boolean; defaultDate: string; entries: DiaryE
 const HOME_STORAGE_KEY = 'couple-diary-home-coords'
 
 const SPOTS: Record<string, { city: string; x: number; y: number }> = {
+  // 广州
   天环: { city: '广州', x: 472, y: 350 }, 正佳: { city: '广州', x: 475, y: 348 }, 太古汇: { city: '广州', x: 478, y: 347 },
   万菱汇: { city: '广州', x: 476, y: 349 }, 天河城: { city: '广州', x: 471, y: 350 }, igc: { city: '广州', x: 474, y: 356 },
   k11: { city: '广州', x: 476, y: 355 }, 花城汇: { city: '广州', x: 473, y: 353 }, 广州塔: { city: '广州', x: 473, y: 358 },
   北京路: { city: '广州', x: 462, y: 352 }, 永庆坊: { city: '广州', x: 456, y: 354 }, 沙面: { city: '广州', x: 457, y: 356 },
   白云山: { city: '广州', x: 468, y: 342 }, 长隆: { city: '广州', x: 472, y: 372 }, 大学城: { city: '广州', x: 478, y: 365 },
+  // 佛山 & 顺德
   岭南天地: { city: '佛山顺德', x: 446, y: 358 }, 千灯湖: { city: '佛山顺德', x: 451, y: 356 }, 创意产业园: { city: '佛山顺德', x: 443, y: 360 },
   清晖园: { city: '佛山顺德', x: 454, y: 380 }, 顺德欢乐海岸: { city: '佛山顺德', x: 456, y: 382 }, 顺峰山: { city: '佛山顺德', x: 457, y: 381 },
-  东澳岛: { city: '珠海', x: 474, y: 432 }, 富华里: { city: '珠海', x: 458, y: 412 }, 华发商都: { city: '珠海', x: 455, y: 413 },
+  // 深圳
+  万象天地: { city: '深圳', x: 516, y: 386 }, 海岸城: { city: '深圳', x: 514, y: 390 }, 壹方城: { city: '深圳', x: 508, y: 384 },
+  欢乐港湾: { city: '深圳', x: 507, y: 386 }, 海上世界: { city: '深圳', x: 511, y: 395 }, 深圳湾: { city: '深圳', x: 516, y: 392 },
+  益田假日: { city: '深圳', x: 518, y: 387 }, 卓悦中心: { city: '深圳', x: 528, y: 388 }, coco: { city: '深圳', x: 526, y: 389 },
+  深业上城: { city: '深圳', x: 528, y: 384 }, 万象城: { city: '深圳', x: 536, y: 388 }, 大梅沙: { city: '深圳', x: 546, y: 386 },
+  // 珠海 & 东澳岛
+  东澳岛: { city: '珠海', x: 478, y: 430 }, 富华里: { city: '珠海', x: 458, y: 412 }, 华发商都: { city: '珠海', x: 455, y: 413 },
   日月贝: { city: '珠海', x: 463, y: 409 }, 情侣路: { city: '珠海', x: 462, y: 411 }, 长隆海洋王国: { city: '珠海', x: 452, y: 421 },
+  // 汕头 & 南澳岛
   南澳岛: { city: '汕头南澳岛', x: 716, y: 356 }, 青澳湾: { city: '汕头南澳岛', x: 721, y: 355 }, 小公园: { city: '汕头南澳岛', x: 691, y: 357 },
-  万象城: { city: '汕头南澳岛', x: 694, y: 355 }, 龙眼南路: { city: '汕头南澳岛', x: 695, y: 356 }, 礐石: { city: '汕头南澳岛', x: 690, y: 360 },
+  龙眼南路: { city: '汕头南澳岛', x: 695, y: 356 }, 礐石: { city: '汕头南澳岛', x: 690, y: 360 },
 }
 
 export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryDialogProps) {
@@ -66,11 +75,11 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         if (saved) {
           const parsed = JSON.parse(saved)
           setCoords({ x: parsed.x, y: parsed.y })
-          setHint('已回到「温暖小家」坐标！若搬家或需微调，直接点下方地图即可')
+          setHint('已回到「温暖小家」坐标！若需微调，直接点下方地图即可')
           return
         }
       } catch {}
-      setCoords({ x: 466, y: 353 })
+      setCoords({ x: 468, y: 353 })
       setHint('请在下方地图点击一次确定「我们的家」的位置，以后回家会自动记住！')
     } else {
       setHint(null)
@@ -81,7 +90,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
 
   const onSearchSpot = () => {
     const raw = spot.trim()
-    if (!raw) return setHint('请先输入商场、海岛或景点名字，如：南澳岛、东澳岛、天环')
+    if (!raw) return setHint('请先输入商场、海岛或景点名字，如：万象天地、南澳岛、天环')
     const key = Object.keys(SPOTS).find((k) => raw.toLowerCase().includes(k))
     if (key) {
       const hit = SPOTS[key]
@@ -165,7 +174,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
           <div className="space-y-1.5">
             <span className="font-display text-sm text-caramel">商场 / 海岛 / 景点名称</span>
             <div className="flex gap-2">
-              <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSearchSpot() } }} placeholder="如：南澳岛、东澳岛、天环广场、清晖园" className={inputClass} />
+              <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSearchSpot() } }} placeholder="如：万象天地、南澳岛、东澳岛、天环广场" className={inputClass} />
               <button type="button" onClick={onSearchSpot} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco"><Search className="size-4 text-berry" /><span>搜索定位</span></button>
             </div>
           </div>
@@ -176,8 +185,8 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
           <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
             <svg ref={svgRef} viewBox={`${vbX} ${vbY} 200 130`} preserveAspectRatio="none" onPointerDown={handlePick} className="h-full w-full cursor-crosshair touch-none">
               {MAP_REGIONS.map((r) => (<path key={r.name} d={r.d} fill={place.startsWith(r.name) ? '#fbcfe8' : '#fef3c7'} stroke="#fff" strokeWidth="1.5" />))}
-              <ellipse cx="474" cy="432" rx="11" ry="6" fill="#fed7aa" stroke="#fff" strokeWidth="1.2" />
-              <ellipse cx="716" cy="356" rx="13" ry="6.5" fill="#a7f3d0" stroke="#fff" strokeWidth="1.2" />
+              <ellipse cx="478" cy="430" rx="11" ry="6" fill="#fed7aa" stroke="#fff" strokeWidth="1.2" />
+              <ellipse cx="716" cy="356" rx="12" ry="6.5" fill="#a7f3d0" stroke="#fff" strokeWidth="1.2" />
               {PLACES.map((p) => (<text key={p.name} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize="9" fill="#8a5432" opacity="0.6" pointerEvents="none">{p.name}</text>))}
               <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none"><circle r="8" fill="#e85874" opacity="0.28" /><circle r="4" fill="#e85874" stroke="#ffffff" strokeWidth="1.5" /></g>
             </svg>
