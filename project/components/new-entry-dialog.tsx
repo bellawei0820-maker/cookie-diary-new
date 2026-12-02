@@ -252,3 +252,8 @@ async function compressImage(file: File, maxSize = 1000): Promise<string> {
     const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode()
     const ratio = Math.min(1, maxSize / Math.max(img.width, img.height))
     const canvas = document.createElement('canvas')
+    canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
+    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.78)
+  } finally { URL.revokeObjectURL(url) }
+}
