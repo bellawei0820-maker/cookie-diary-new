@@ -247,7 +247,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
   )
 }
 
-async function compressImage(file: File, maxSize = 1400): Promise<string> {
+async function compressImage(file: File, maxSize = 2000): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode()
@@ -255,6 +255,6 @@ async function compressImage(file: File, maxSize = 1400): Promise<string> {
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
     canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.82)
+    return canvas.toDataURL('image/jpeg', 0.88)
   } finally { URL.revokeObjectURL(url) }
 }
