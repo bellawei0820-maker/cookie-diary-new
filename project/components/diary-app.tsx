@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Heart, Plus } from 'lucide-react'
+import { Heart, Lock, Plus, Unlock } from 'lucide-react'
 import { CookieMap } from './cookie-map'
 import { CalendarStrip } from './calendar-strip'
 import { DiaryCard } from './diary-card'
@@ -11,6 +11,8 @@ import { NewEntryDialog } from './new-entry-dialog'
 import { deleteEntry, saveEntry, useDiaryEntries } from '@/lib/diary-store'
 import { type DiaryEntry, type Photo } from '@/lib/diary'
 
+const SECRET_CODE = '1103'
+const UNLOCK_STORAGE_KEY = 'couple-diary.unlocked.v1'
 const DESKTOP_QUERY = '(min-width: 1024px)'
 
 function useIsDesktop() {
@@ -29,17 +31,55 @@ export function DiaryApp({ today }: { today: string }) {
   const entries = useDiaryEntries()
   const isDesktop = useIsDesktop()
 
+  const [unlocked, setUnlocked] = useState(false)
   const [selectedId, setSelectedId] = useState<string>('')
   const [selectedDate, setSelectedDate] = useState(today)
   const [cardOpen, setCardOpen] = useState(true)
   const [lightbox, setLightbox] = useState<{ photos: Photo[]; index: number | null }>({ photos: [], index: null })
   const [dialog, setDialog] = useState<{ open: boolean; date: string }>({ open: false, date: today })
 
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(UNLOCK_STORAGE_KEY) === SECRET_CODE) {
+        setUnlocked(true)
+      }
+    } catch {}
+  }, [])
+
+  const handleToggleLock = () => {
+    if (unlocked) {
+      setUnlocked(false)
+      try { window.localStorage.removeItem(UNLOCK_STORAGE_KEY) } catch {}
+      return
+    }
+    const input = window.prompt('请输入你们的情侣专属口令以解锁编辑权限：')
+    if (input === null) return
+    if (input.trim() === SECRET_CODE) {
+      setUnlocked(true)
+      try { window.localStorage.setItem(UNLOCK_STORAGE_KEY, SECRET_CODE) } catch {}
+    } else {
+      window.alert('口令不对哦～目前为只读保护模式')
+    }
+  }
+
+  const openCreateDialog = (targetDate: string) => {
+    if (!unlocked) {
+      const input = window.prompt('当前为只读保护模式，请输入情侣专属口令解锁：')
+      if (input?.trim() !== SECRET_CODE) {
+        if (input !== null) window.alert('口令不对哦～无法新增或修改日记')
+        return
+      }
+      setUnlocked(true)
+      try { window.localStorage.setItem(UNLOCK_STORAGE_KEY, SECRET_CODE) } catch {}
+    }
+    setDialog({ open: true, date: targetDate })
+  }
+
   const selectedEntry =
     entries.find((entry) => entry.id === selectedId) ??
     entries.find((entry) => entry.date === selectedDate) ??
     entries[entries.length - 1]
-  const spotsCount = new Set(entries.map((entry) => (entry.isHome ? '温暖小家' : entry.spot || entry.place))).size
+  const spotsCount = new Set(entries.map((entry) => (entry.isHome ? '悠享居' : entry.spot || entry.place))).size
 
   const selectDate = (date: string) => {
     const dayEntries = entries.filter((item) => item.date === date)
@@ -64,6 +104,7 @@ export function DiaryApp({ today }: { today: string }) {
   }
 
   const handleSave = (entry: DiaryEntry) => {
+    if (!unlocked) return
     saveEntry(entry)
     setDialog((current) => ({ ...current, open: false }))
     setSelectedId(entry.id)
@@ -72,7 +113,11 @@ export function DiaryApp({ today }: { today: string }) {
   }
 
   const handleDelete = (entry: DiaryEntry) => {
-    const name = entry.isHome ? '温暖小家' : entry.spot || entry.place
+    if (!unlocked) {
+      window.alert('当前为只读保护模式，请先点击右上角「🔒 只读锁」输入口令后再操作')
+      return
+    }
+    const name = entry.isHome ? '悠享居' : entry.spot || entry.place
     if (window.confirm(`确定要删除 ${entry.date}「${name}」的这条约会记录吗？`)) {
       deleteEntry(entry.id)
     }
@@ -99,19 +144,32 @@ export function DiaryApp({ today }: { today: string }) {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2">
           <p className="icing hidden rounded-full px-3.5 py-1.5 text-xs text-choco lg:block">
             已记录 <strong className="font-display text-berry">{entries.length}</strong> 次 ·{' '}
             <strong className="font-display text-berry">{spotsCount}</strong> 个足迹
           </p>
+
           <button
             type="button"
-            onClick={() => setDialog({ open: true, date: today })}
-            className="strawberry-icing cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 font-display text-sm text-white sm:px-4"
+            onClick={handleToggleLock}
+            title={unlocked ? '点击重新锁定为只读模式' : '输入口令解锁编辑'}
+            className="cookie cookie-press inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-2 font-display text-xs text-choco sm:text-sm"
           >
-            <Plus className="size-4" aria-hidden="true" />
-            <span>记录新约会</span>
+            {unlocked ? <Unlock className="size-3.5 text-emerald-600" /> : <Lock className="size-3.5 text-berry" />}
+            <span>{unlocked ? '已解锁' : '只读锁'}</span>
           </button>
+
+          {unlocked && (
+            <button
+              type="button"
+              onClick={() => openCreateDialog(today)}
+              className="strawberry-icing cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 font-display text-sm text-white sm:px-4"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>记录新约会</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -125,7 +183,6 @@ export function DiaryApp({ today }: { today: string }) {
             onSelectEntry={selectEntryById}
           />
 
-          {/* 迷你月历卡片直接悬浮在左边区域左上角，支持左右滑动/点击翻月 */}
           <div className="absolute left-2 top-2 z-30 sm:left-3 sm:top-3">
             <CalendarStrip
               entries={entries}
@@ -151,7 +208,7 @@ export function DiaryApp({ today }: { today: string }) {
                 entry={selectedEntry}
                 onClose={() => setCardOpen(false)}
                 onOpenPhoto={(photos, index) => setLightbox({ photos, index })}
-                onCreate={(date) => setDialog({ open: true, date })}
+                onCreate={(date) => openCreateDialog(date)}
                 onDelete={handleDelete}
               />
             </motion.div>
@@ -162,7 +219,7 @@ export function DiaryApp({ today }: { today: string }) {
       <PhotoLightbox photos={lightbox.photos} index={lightbox.index} onIndexChange={setLightboxIndex} />
       <NewEntryDialog
         key={dialog.open ? dialog.date : 'closed'}
-        open={dialog.open}
+        open={dialog.open && unlocked}
         defaultDate={dialog.date}
         entries={entries}
         onClose={closeDialog}
