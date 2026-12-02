@@ -34,7 +34,7 @@ export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelet
             className="strawberry-icing cookie-press mt-2 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 font-display text-sm text-white"
           >
             <Plus className="size-4" aria-hidden="true" />
-            <span>写下第一篇日记</span>
+            <span>写下第一篇随手记</span>
           </button>
         </div>
       </article>
@@ -42,10 +42,11 @@ export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelet
   }
 
   const allPhotos: Photo[] = [...(entry.foods ?? []), ...(entry.fun ?? [])].filter((p) => Boolean(p?.src))
-  const displayTitle = entry.isHome ? entry.spot || '温暖小家' : entry.spot || entry.place
+  const displayTitle = entry.isHome ? entry.spot || '悠享居' : entry.spot || entry.place
+  const hasNote = Boolean(entry.note && entry.note.trim())
 
   return (
-    <article aria-label={`${entry.date} ${displayTitle} 约会日记`} className="icing flex h-full min-h-0 flex-col overflow-hidden rounded-[2rem]">
+    <article aria-label={`${entry.date} ${displayTitle} 随手记`} className="icing flex h-full min-h-0 flex-col overflow-hidden rounded-[2rem]">
       <header className="flex items-start gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 pb-3.5 pt-5">
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -56,7 +57,7 @@ export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelet
             {entry.isHome ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-0.5 font-display text-xs text-orange-700">
                 <Home className="size-3" aria-hidden="true" />
-                在家约会
+                在家日常
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#faecd4] px-2.5 py-0.5 font-display text-xs text-caramel">
@@ -72,8 +73,8 @@ export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelet
           <button
             type="button"
             onClick={() => onDelete(entry)}
-            aria-label="删除这条日记"
-            title="删除这条日记"
+            aria-label="删除这条记录"
+            title="删除这条记录"
             className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-caramel hover:text-destructive"
           >
             <Trash2 className="size-4" aria-hidden="true" />
@@ -91,9 +92,9 @@ export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelet
 
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable]">
         {allPhotos.length > 0 && (
-          <section aria-label="约会相册" className="space-y-2">
+          <section aria-label="相册" className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm text-caramel">📸 约会相册 ({allPhotos.length}张)</h3>
+              <h3 className="font-display text-sm text-caramel">📸 相册 ({allPhotos.length}张)</h3>
               <span className="text-[11px] text-muted-foreground">点击查看大图</span>
             </div>
             <div className={cn('grid gap-2.5', allPhotos.length === 1 ? 'grid-cols-1' : allPhotos.length <= 4 ? 'grid-cols-2' : 'grid-cols-3')}>
@@ -111,10 +112,12 @@ export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelet
           </section>
         )}
 
-        <section aria-label="约会心得" className="rounded-2xl border-2 border-[#eed3ab] bg-[#fff8ec] px-4 py-3.5 shadow-[inset_0_2px_4px_rgba(180,120,60,0.08)]">
-          <p className="mb-1 font-display text-xs text-caramel">✍️ 约会心得</p>
-          <p className="text-[15px] leading-relaxed text-choco whitespace-pre-wrap">{entry.note}</p>
-        </section>
+        {hasNote && (
+          <section aria-label="随手记" className="rounded-2xl border-2 border-[#eed3ab] bg-[#fff8ec] px-4 py-3.5 shadow-[inset_0_2px_4px_rgba(180,120,60,0.08)]">
+            <p className="mb-1 font-display text-xs text-caramel">✍️ 随手记</p>
+            <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-choco">{entry.note}</p>
+          </section>
+        )}
       </div>
     </article>
   )
