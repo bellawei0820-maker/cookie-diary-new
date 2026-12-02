@@ -18,7 +18,6 @@ type CookieMapProps = {
 type CityConfig = {
   key: string
   label: string
-  // 精准对应原画 dessert-map.png 上的 3D 坐标 [x, z]
   pos: [number, number]
   radius: number
   forkColor: number
@@ -91,7 +90,6 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
     controls.enablePan = false
     controlsRef.current = controls
 
-    // 温暖午后斜阳三点布光
     scene.add(new THREE.AmbientLight(0xfff8eb, 1.85))
     const sunLight = new THREE.DirectionalLight(0xffe9c4, 1.35)
     sunLight.position.set(-4.5, 8.5, 4.5)
@@ -100,8 +98,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
     sunLight.shadow.bias = -0.0005
     scene.add(sunLight)
 
-                // 1. 营造原画同款“午后斜阳法式木桌与光影窗棂”背景氛围
-    const tableCanvas = document.createElement('canvas')
+                const tableCanvas = document.createElement('canvas')
     tableCanvas.width = 512
     tableCanvas.height = 512
     const tCtx = tableCanvas.getContext('2d')!
@@ -111,7 +108,6 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
     bgGrad.addColorStop(1, '#ebd2a8')
     tCtx.fillStyle = bgGrad
     tCtx.fillRect(0, 0, 512, 512)
-    // 斜阳窗户暖光束
     tCtx.save()
     tCtx.rotate(-0.42)
     tCtx.fillStyle = 'rgba(255, 250, 235, 0.45)'
@@ -130,14 +126,20 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
     tableMesh.receiveShadow = true
     scene.add(tableMesh)
 
-    // 2. 高密度 3D 浮雕艺术画板（160x160 细分网格，直接贴上你的宫崎骏水彩原画并立体凸起）
     const PLANE_SIZE = 6.6
-    const SEGMENTS = 160
+    const SEGMENTS = 150
     const reliefGeo = new THREE.PlaneGeometry(PLANE_SIZE, PLANE_SIZE, SEGMENTS, SEGMENTS)
     reliefGeo.rotateX(-Math.PI / 2)
 
     const baseHeights = new Float32Array((SEGMENTS + 1) * (SEGMENTS + 1))
     const posAttr = reliefGeo.attributes.position as THREE.BufferAttribute
+
+    const reliefMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.42,
+      metalness: 0.02,
+      bumpScale: 0.06,
+    })
 
     const loader = new THREE.TextureLoader()
     loader.load('/dessert-map.png', (tex) => {
@@ -147,7 +149,6 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
       reliefMat.bumpMap = tex
       reliefMat.needsUpdate = true
 
-      // 读取原图像素，自动生成真实 3D 浮雕高度（瓷盘边缘与 5 款甜品立体凸起）
       const img = tex.image as HTMLImageElement
       const c = document.createElement('canvas')
       c.width = SEGMENTS + 1
@@ -159,7 +160,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
       for (let i = 0; i < posAttr.count; i++) {
         const vx = posAttr.getX(i)
         const vz = posAttr.getZ(i)
-        const distFromCenter = Math.hypot(vx, vz)
+        const dist = Math.hypot(vx, vz)
         const idx = i * 4
         const r = data[idx] / 255
         const g = data[idx + 1] / 255
@@ -167,9 +168,8 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
         const sat = Math.max(r, g, b) - Math.min(r, g, b)
         const luma = 0.299 * r + 0.587 * g + 0.114 * b
 
-        // 瓷盘立体厚度 + 甜品高饱和度区域真实 3D 拔高
-        let h = distFromCenter < 3.05 ? 0.14 + Math.max(0, (3.05 - distFromCenter) * 0.02) : 0
-        if (distFromCenter < 2.75) {
+        let h = dist < 3.05 ? 0.14 + Math.max(0, (3.05 - dist) * 0.02) : 0
+        if (dist < 2.75) {
           h += sat * 0.42 + (1 - luma) * 0.12
         }
         baseHeights[i] = h
@@ -179,19 +179,12 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
       reliefGeo.computeVertexNormals()
     })
 
-    const reliefMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.42,
-      metalness: 0.02,
-      bumpScale: 0.06,
-    })
     const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat)
     reliefMesh.castShadow = true
     reliefMesh.receiveShadow = true
     scene.add(reliefMesh)
 
-    // 3. 3D 定制甜品餐叉与回家指示器
-    const pinGroup = new THREE.Group()
+                const pinGroup = new THREE.Group()
     const forkMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.25, metalness: 0.35 })
     const forkShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.02, 0.95, 16), forkMat)
     forkShaft.position.y = 0.65
@@ -250,7 +243,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
 
     let frameId = 0
     const clock = new THREE.Clock()
-    const hoverLift = new Record<string, number>({})
+    const hoverLift: Record<string, number> = {}
 
     const animate = () => {
       frameId = requestAnimationFrame(animate)
@@ -366,3 +359,9 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry
       })}
       <div className="absolute bottom-3 left-3 flex flex-col gap-2">
         <button type="button" onClick={resetCamera} aria-label="重置3D视角" title="重置 3D 视角" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco">
+          <RotateCcw className="size-4" />
+        </button>
+      </div>
+    </div>
+  )
+}
