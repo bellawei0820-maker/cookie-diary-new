@@ -271,3 +271,5 @@ async function compressImage(file: File, maxSize = 1000): Promise<string> {
     canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
     canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL('image/jpeg', 0.78)
+  } finally { URL.revokeObjectURL(url) }
+}
