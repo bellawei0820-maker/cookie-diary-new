@@ -12,7 +12,6 @@ type AmapPoi = { id: string; name: string; address: string; cityname: string; ad
 const AMAP_KEY = 'e01e16638bcc48677d5da185a5069086'
 const HOME_STORAGE_KEY = 'couple-diary-home-coords'
 
-// 将真实 GPS 经纬度精准换算为焦糖曲奇地图上的像素坐标
 function gpsToCookieCoords(lng: number, lat: number) {
   const x = Math.round(466 + (lng - 113.2644) * 86)
   const y = Math.round(352 - (lat - 23.1291) * 94)
@@ -93,7 +92,6 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     setCoords({ x: p.x, y: p.y })
   }
 
-  // 调用高德地图 Web 服务真实地点检索
   const onSearchAmap = async () => {
     const raw = spot.trim()
     if (!raw) return setHint('请先输入店铺、街道、商场或景点名称')
@@ -185,13 +183,11 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">已接入高德真实地点搜索，选完自动精准定位</p></div>
         <button type="button" onClick={onClose} aria-label="关闭" className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco"><X className="size-4" /></button>
       </header>
-
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#fdf3e2] p-1.5">
           <button type="button" onClick={() => toggleHomeMode(false)} className={cn('rounded-xl py-2 font-display text-sm transition', !isHome ? 'strawberry-icing text-white shadow-sm' : 'text-choco hover:bg-white/60')}>🎡 出门逛街 / 游玩</button>
           <button type="button" onClick={() => toggleHomeMode(true)} className={cn('flex items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm transition', isHome ? 'bg-orange-500 text-white shadow-sm' : 'text-choco hover:bg-white/60')}><Home className="size-4" /><span>🏠 回家 / 宅家约会</span></button>
         </div>
-
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">日期</span><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} /></label>
           {!isHome && (
@@ -201,27 +197,17 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
             </label>
           )}
         </div>
-
         <div className="space-y-1.5">
           <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（或直接点地图定在家里）' : '高德地点搜索（支持任意店铺 / 街道 / 景点）'}</span>
           <div className="flex gap-2">
-            <input
-              value={spot}
-              onChange={(e) => setSpot(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }}
-              placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '如：东山口庙前西街、陶陶居、海珠湿地'}
-              className={inputClass}
-            />
+            <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }} placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '如：东山口庙前西街、陶陶居、海珠湿地'} className={inputClass} />
             <button type="button" disabled={searching} onClick={() => void onSearchAmap()} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
               {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
               <span>{searching ? '搜索中' : '高德搜索'}</span>
             </button>
           </div>
         </div>
-
         {hint && <p className="text-xs font-medium text-berry">{hint}</p>}
-
-        {/* 高德真实地点候选列表 */}
         {pois.length > 0 && (
           <ul className="divide-y divide-[#ecd2ad] overflow-hidden rounded-2xl border-2 border-[#e8cda6] bg-white shadow-sm">
             {pois.map((poi) => (
@@ -237,7 +223,6 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
             ))}
           </ul>
         )}
-
         <div className="space-y-1.5 rounded-2xl border-2 border-[#e8cda6] bg-[#fdf3e2] p-3">
           <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-display text-caramel"><Crosshair className="size-3.5 text-berry" />{isHome ? '已锁定「温暖小家」方位（可点击微调）' : `已定位在「${place}」（点击微调）`}</span><span className="text-muted-foreground">({Math.round(coords.x)}, {Math.round(coords.y)})</span></div>
           <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
@@ -248,7 +233,6 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
             </svg>
           </div>
         </div>
-
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-display text-sm text-caramel">📸 约会照片（选填，支持一次多选云端保存）</span>
@@ -267,11 +251,9 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
             </div>
           )}
         </div>
-
         <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">约会心得</span><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="今天最开心的一件小事是……" className={cn(inputClass, 'resize-none')} /></label>
         {error && <p role="alert" className="rounded-2xl bg-[#fde4e0] px-3 py-2 text-sm text-destructive">{error}</p>}
       </div>
-
       <footer className="flex gap-3 border-t-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <button type="button" onClick={onClose} className="cookie cookie-press flex-1 rounded-full px-4 py-2.5 font-display text-choco">再想想</button>
         <button type="submit" className="strawberry-icing cookie-press flex-grow-2 rounded-full px-4 py-2.5 font-display text-white">放进烤箱</button>
@@ -283,3 +265,9 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
 async function compressImage(file: File, maxSize = 1000): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
+    const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode()
+    const ratio = Math.min(1, maxSize / Math.max(img.width, img.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
+    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.78)
