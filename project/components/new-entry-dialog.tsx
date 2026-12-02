@@ -9,34 +9,12 @@ import { cn } from '@/lib/utils'
 type NewEntryDialogProps = { open: boolean; defaultDate: string; entries: DiaryEntry[]; onClose: () => void; onSave: (entry: DiaryEntry) => void }
 type AmapTip = { id: string; name: string; district: string; address: string; location: string }
 
-const AMAP_KEY = 'e01e16638bcc48677d5da185a5069086'
 const HOME_STORAGE_KEY = 'couple-diary-home-coords'
 
 function gpsToCookieCoords(lng: number, lat: number) {
   const x = Math.round(466 + (lng - 113.2644) * 86)
   const y = Math.round(352 - (lat - 23.1291) * 94)
   return { x: Math.max(60, Math.min(MAP_WIDTH - 60, x)), y: Math.max(50, Math.min(MAP_HEIGHT - 50, y)) }
-}
-
-// 高德输入联想接口（支持住宅小区、街道、商场分店，返回最多 10 条带详细地址的候选项）
-function fetchAmapTips(keywords: string): Promise<{ status: string; info?: string; tips?: AmapTip[] }> {
-  return new Promise((resolve, reject) => {
-    const cbName = `__amap_tip_${Date.now()}_${Math.floor(Math.random() * 1000)}`
-    const script = document.createElement('script')
-    const timer = window.setTimeout(() => { cleanup(); reject(new Error('timeout')) }, 8000)
-    const cleanup = () => {
-      window.clearTimeout(timer)
-      delete (window as unknown as Record<string, unknown>)[cbName]
-      script.remove()
-    }
-    ;(window as unknown as Record<string, unknown>)[cbName] = (data: { status: string; info?: string; tips?: AmapTip[] }) => {
-      cleanup()
-      resolve(data)
-    }
-    script.src = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(keywords)}&datatype=all&callback=${cbName}`
-    script.onerror = () => { cleanup(); reject(new Error('error')) }
-    document.body.appendChild(script)
-  })
 }
 
 export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryDialogProps) {
@@ -75,26 +53,23 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // 输入关键字停顿 0.35 秒后，自动弹出下方候选地址列表
   useEffect(() => {
     const raw = spot.trim()
     if (!raw || selectedDone) {
       setTips([])
       return
     }
-    const timer = window.setTimeout(() => {
-      void runSearch(raw)
-    }, 350)
+    const timer = window.setTimeout(() => { void runSearch(raw) }, 350)
     return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spot, selectedDone])
 
   const runSearch = async (raw: string) => {
     setSearching(true)
     try {
-      const data = await fetchAmapTips(raw)
+      const res = await fetch(`/api/amap?keywords=${encodeURIComponent(raw)}`)
+      const data = await res.json()
       if (data.status === '1' && Array.isArray(data.tips)) {
-        const valid = data.tips.filter((t) => typeof t.location === 'string' && t.location.includes(','))
+        const valid = data.tips.filter((t: AmapTip) => typeof t.location === 'string' && t.location.includes(','))
         setTips(valid)
         if (valid.length > 0) setHint(`找到 ${valid.length} 个地点，请从下方选择具体分店或小区：`)
         else setHint('未找到匹配坐标，可换个关键词（如加上区名）或直接点击下方地图标点')
@@ -102,7 +77,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         setHint(`高德提示：${data.info || '查询异常'}`)
       }
     } catch {
-      setHint('网络请求超时，可直接点击下方地图手动标点')
+      setHint('查询失败，可直接点击下方地图手动标点')
     } finally {
       setSearching(false)
     }
@@ -208,7 +183,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         <div className="space-y-1.5">
           <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（输入关键字从下方列表选小区）' : '地点关键字搜索（支持分店区分 / 小区 / 街道）'}</span>
           <div className="flex gap-2">
-            <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder={isHome ? '如：悠享居、保利天悦' : '如：佛山山姆、东山口、南澳岛'} className={inputClass} />
+            <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder={isHome ? '如：悠享居、保利天悦' : '如：白云万象汇、佛山山姆'} className={inputClass} />
             <button type="button" disabled={searching} onClick={() => { if (spot.trim()) void runSearch(spot.trim()) }} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
               {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
               <span>{searching ? '搜索中' : '搜索'}</span>
