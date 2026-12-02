@@ -3,19 +3,11 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { SEED_ENTRIES, type DiaryEntry, type Photo } from './diary'
 
-const SUPABASE_URL = 'https://supabase.co'
-const SUPABASE_KEY = 'sb_publishable_YbmmcQjCzpUInqDRef9Dwg_Dotxyja2'
-const BUCKET = 'diary-photos'
 const STORAGE_KEY = 'cookie-diary.entries.v2'
-
-const HEADERS = {
-  apikey: SUPABASE_KEY,
-  Authorization: `Bearer ${SUPABASE_KEY}`,
-  'Content-Type': 'application/json',
-}
 
 let entriesCache: DiaryEntry[] = [...SEED_ENTRIES]
 let hasLoadedCloud = false
+let isPushing = false
 const listeners = new Set<() => void>()
 
 function emitChange() {
@@ -45,79 +37,81 @@ function writeLocalCache(entries: DiaryEntry[]) {
   } catch {}
 }
 
-// 将单张 base64 照片自动上传到 Supabase 云端相册并返回永久网址
-async function uploadPhotoToCloud(photo: Photo, entryId: string, idx: number): Promise<Photo> {
+async function uploadPhotoViaApi(photo: Photo, entryId: string, idx: number): Promise<Photo> {
   if (!photo.src || !photo.src.startsWith('data:')) return photo
-  try {
-    const res = await fetch(photo.src)
-    const blob = await res.blob()
-    const path = `${entryId}-${idx}-${Date.now()}.jpg`
-    const uploadRes = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'image/jpeg',
-        'x-upsert': 'true',
-      },
-      body: blob,
-    })
-    if (!uploadRes.ok) return photo
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`
-    return { src: publicUrl, caption: photo.caption }
-  } catch {
-    return photo
+  const res = await fetch('/api/cloud', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'upload', dataUrl: photo.src, entryId, idx }),
+  })
+  const data = await res.json()
+  if (!data.ok || !data.url) {
+    throw new Error(data.error || '照片上传云端失败')
   }
+  return { src: data.url, caption: photo.caption }
 }
 
 async function pushEntryToCloud(entry: DiaryEntry) {
-  const uploadedFoods = await Promise.all(
-    (entry.foods ?? []).map((p, i) => uploadPhotoToCloud(p, entry.id, i)),
-  )
-  const uploadedFun = await Promise.all(
-    (entry.fun ?? []).map((p, i) => uploadPhotoToCloud(p, entry.id, 100 + i)),
-  )
-  const syncedEntry: DiaryEntry = { ...entry, foods: uploadedFoods, fun: uploadedFun }
+  isPushing = true
+  try {
+    const uploadedFoods = await Promise.all(
+      (entry.foods ?? []).map((p, i) => uploadPhotoViaApi(p, entry.id, i)),
+    )
+    const uploadedFun = await Promise.all(
+      (entry.fun ?? []).map((p, i) => uploadPhotoViaApi(p, entry.id, 100 + i)),
+    )
+    const syncedEntry: DiaryEntry = { ...entry, foods: uploadedFoods, fun: uploadedFun }
 
-  entriesCache = sortEntries(entriesCache.map((e) => (e.id === entry.id ? syncedEntry : e)))
-  writeLocalCache(entriesCache)
-  emitChange()
+    entriesCache = sortEntries(entriesCache.map((e) => (e.id === entry.id ? syncedEntry : e)))
+    writeLocalCache(entriesCache)
+    emitChange()
 
-  await fetch(`${SUPABASE_URL}/rest/v1/diary_entries`, {
-    method: 'POST',
-    headers: { ...HEADERS, Prefer: 'resolution=merge-duplicates' },
-    body: JSON.stringify({
-      id: syncedEntry.id,
-      date: syncedEntry.date,
-      place: syncedEntry.place,
-      spot: syncedEntry.spot,
-      is_home: Boolean(syncedEntry.isHome),
-      x: syncedEntry.x ?? null,
-      y: syncedEntry.y ?? null,
-      foods: syncedEntry.foods,
-      fun: syncedEntry.fun,
-      note: syncedEntry.note,
-    }),
-  })
+    const res = await fetch('/api/cloud', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'save',
+        row: {
+          id: syncedEntry.id,
+          date: syncedEntry.date,
+          place: syncedEntry.place,
+          spot: syncedEntry.spot,
+          is_home: Boolean(syncedEntry.isHome),
+          x: syncedEntry.x ?? null,
+          y: syncedEntry.y ?? null,
+          foods: syncedEntry.foods,
+          fun: syncedEntry.fun,
+          note: syncedEntry.note,
+        },
+      }),
+    })
+    const data = await res.json()
+    if (!data.ok) {
+      window.alert(`同步失败：${data.error}`)
+    }
+  } catch (err) {
+    window.alert(err instanceof Error ? err.message : '照片上传云端失败')
+  } finally {
+    isPushing = false
+  }
 }
 
-async function syncFromCloud() {
-  if (hasLoadedCloud) return
+async function syncFromCloud(force = false) {
+  if (isPushing) return
+  if (hasLoadedCloud && !force) return
   hasLoadedCloud = true
   const local = readLocalCache()
-  if (local.length > 0) {
+  if (local.length > 0 && entriesCache.length === 0) {
     entriesCache = local
     emitChange()
   }
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/diary_entries?select=*&order=date.asc`, {
-      headers: HEADERS,
-      cache: 'no-store',
-    })
-    if (!res.ok) return
-    const rows = await res.json()
-    const cloudList: DiaryEntry[] = (rows as Record<string, unknown>[]).map((r) => ({
+    const res = await fetch(`/api/cloud?t=${Date.now()}`, { cache: 'no-store' })
+    const data = await res.json()
+    if (!data.ok || !Array.isArray(data.rows)) return
+
+    const cloudList: DiaryEntry[] = (data.rows as Record<string, unknown>[]).map((r) => ({
       id: String(r.id),
       date: String(r.date),
       place: String(r.place),
@@ -130,12 +124,14 @@ async function syncFromCloud() {
       note: String(r.note ?? ''),
     }))
 
-    // 若本地有云端尚未同步的旧记录，自动补传到云端
     const cloudIds = new Set(cloudList.map((c) => c.id))
     const unsynced = local.filter((l) => !cloudIds.has(l.id))
-    entriesCache = sortEntries([...cloudList, ...unsynced])
-    writeLocalCache(entriesCache)
-    emitChange()
+    const merged = sortEntries([...cloudList, ...unsynced])
+    if (JSON.stringify(merged) !== JSON.stringify(entriesCache)) {
+      entriesCache = merged
+      writeLocalCache(entriesCache)
+      emitChange()
+    }
     for (const item of unsynced) {
       void pushEntryToCloud(item)
     }
@@ -144,7 +140,16 @@ async function syncFromCloud() {
 
 export function useDiaryEntries() {
   useEffect(() => {
-    void syncFromCloud()
+    void syncFromCloud(false)
+    const timer = window.setInterval(() => { void syncFromCloud(true) }, 10000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void syncFromCloud(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   return useSyncExternalStore(
@@ -169,8 +174,9 @@ export function deleteEntry(id: string) {
   entriesCache = entriesCache.filter((item) => item.id !== id)
   writeLocalCache(entriesCache)
   emitChange()
-  void fetch(`${SUPABASE_URL}/rest/v1/diary_entries?id=eq.${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: HEADERS,
+  void fetch('/api/cloud', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete', id }),
   })
 }
