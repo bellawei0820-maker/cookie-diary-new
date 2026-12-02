@@ -32,6 +32,10 @@ export function DiaryApp({ today }: { today: string }) {
   const isDesktop = useIsDesktop()
 
   const [unlocked, setUnlocked] = useState(false)
+  const [lockModal, setLockModal] = useState<{ open: boolean; pendingDate: string | null }>({ open: false, pendingDate: null })
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState(false)
+
   const [selectedId, setSelectedId] = useState<string>('')
   const [selectedDate, setSelectedDate] = useState(today)
   const [cardOpen, setCardOpen] = useState(true)
@@ -46,31 +50,39 @@ export function DiaryApp({ today }: { today: string }) {
     } catch {}
   }, [])
 
+  const openPinModal = (pendingDate: string | null = null) => {
+    setPinInput('')
+    setPinError(false)
+    setLockModal({ open: true, pendingDate })
+  }
+
   const handleToggleLock = () => {
     if (unlocked) {
       setUnlocked(false)
       try { window.localStorage.removeItem(UNLOCK_STORAGE_KEY) } catch {}
       return
     }
-    const input = window.prompt('请输入你们的情侣专属口令以解锁编辑权限：')
-    if (input === null) return
-    if (input.trim() === SECRET_CODE) {
+    openPinModal(null)
+  }
+
+  const verifyPin = (code: string) => {
+    if (code.trim() === SECRET_CODE) {
       setUnlocked(true)
       try { window.localStorage.setItem(UNLOCK_STORAGE_KEY, SECRET_CODE) } catch {}
+      const nextDate = lockModal.pendingDate
+      setLockModal({ open: false, pendingDate: null })
+      if (nextDate) {
+        setDialog({ open: true, date: nextDate })
+      }
     } else {
-      window.alert('口令不对哦～目前为只读保护模式')
+      setPinError(true)
     }
   }
 
   const openCreateDialog = (targetDate: string) => {
     if (!unlocked) {
-      const input = window.prompt('当前为只读保护模式，请输入情侣专属口令解锁：')
-      if (input?.trim() !== SECRET_CODE) {
-        if (input !== null) window.alert('口令不对哦～无法新增或修改日记')
-        return
-      }
-      setUnlocked(true)
-      try { window.localStorage.setItem(UNLOCK_STORAGE_KEY, SECRET_CODE) } catch {}
+      openPinModal(targetDate)
+      return
     }
     setDialog({ open: true, date: targetDate })
   }
@@ -114,11 +126,11 @@ export function DiaryApp({ today }: { today: string }) {
 
   const handleDelete = (entry: DiaryEntry) => {
     if (!unlocked) {
-      window.alert('当前为只读保护模式，请先点击右上角小锁输入口令后再操作')
+      openPinModal(null)
       return
     }
     const name = entry.isHome ? '悠享居' : entry.spot || entry.place
-    if (window.confirm(`确定要删除 ${entry.date}「${name}」的这条约会记录吗？`)) {
+    if (window.confirm(`确定要删除 ${entry.date}「${name}」的这条记录吗？`)) {
       deleteEntry(entry.id)
     }
   }
@@ -157,7 +169,7 @@ export function DiaryApp({ today }: { today: string }) {
               className="strawberry-icing cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 font-display text-sm text-white sm:px-4"
             >
               <Plus className="size-4" aria-hidden="true" />
-              <span>记录新约会</span>
+              <span>记录新足迹</span>
             </button>
           )}
 
@@ -215,6 +227,60 @@ export function DiaryApp({ today }: { today: string }) {
           )}
         </AnimatePresence>
       </div>
+
+      {/* 专属糖霜口令弹窗：输完 1103 自动秒解锁，无需点确定 */}
+      <AnimatePresence>
+        {lockModal.open && (
+          <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-choco/45 p-5 backdrop-blur-[2px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLockModal({ open: false, pendingDate: null })}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              className="icing w-full max-w-xs rounded-[2rem] p-5 text-center shadow-xl"
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-2.5 flex size-11 items-center justify-center rounded-full bg-[#fde5d8] text-berry">
+                <Lock className="size-5" />
+              </div>
+              <h2 className="font-display text-lg text-choco">输入情侣专属口令</h2>
+              <p className="mt-1 text-xs text-muted-foreground">输完 4 位口令将自动解锁</p>
+
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={4}
+                autoFocus
+                value={pinInput}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setPinInput(val)
+                  setPinError(false)
+                  if (val.length === 4) verifyPin(val)
+                }}
+                placeholder="••••"
+                className="mt-3.5 w-full rounded-2xl border-2 border-[#e8cda6] bg-white px-4 py-2.5 text-center font-display text-xl tracking-[0.4em] text-choco outline-none focus:border-berry"
+              />
+              {pinError && <p className="mt-1.5 text-xs font-medium text-destructive">口令不对哦，再试一次吧～</p>}
+
+              <button
+                type="button"
+                onClick={() => setLockModal({ open: false, pendingDate: null })}
+                className="cookie cookie-press mt-4 w-full rounded-full py-2.5 font-display text-sm text-choco"
+              >
+                取消
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <PhotoLightbox photos={lightbox.photos} index={lightbox.index} onIndexChange={setLightboxIndex} />
       <NewEntryDialog
