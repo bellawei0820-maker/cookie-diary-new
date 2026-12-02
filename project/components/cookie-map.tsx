@@ -1,367 +1,180 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RotateCcw } from 'lucide-react'
-import { regionOf, type DiaryEntry } from '@/lib/diary'
+import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
+import { LocateFixed, Minus, Plus } from 'lucide-react'
+import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
+import { StrawberryPin } from './strawberry-pin'
 import { cn } from '@/lib/utils'
 
-type CookieMapProps = {
-  entries: DiaryEntry[]
-  activeEntry?: DiaryEntry
-  hopKey: string
-  hasSelectedCard: boolean
-  onSelectEntry: (id: string) => void
-}
+const MIN_SCALE = 1
+const MAX_SCALE = 5.5
+const SPRING = { type: 'spring', stiffness: 220, damping: 30 } as const
+type Point = { x: number; y: number }
+type CookieMapProps = { entries: DiaryEntry[]; activeEntry?: DiaryEntry; hopKey: string; hasSelectedCard: boolean; onSelectEntry: (id: string) => void }
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-type CityConfig = {
-  key: string
-  label: string
-  pos: [number, number]
-  radius: number
-  forkColor: number
-}
-
-const CITIES: CityConfig[] = [
-  { key: '广州', label: '🍓 广州', pos: [-0.15, -1.65], radius: 1.05, forkColor: 0xf43f5e },
-  { key: '佛山', label: '🍮 佛山顺德', pos: [-1.75, -0.25], radius: 0.95, forkColor: 0xd97706 },
-  { key: '深圳', label: '🫐 深圳', pos: [1.15, 1.05], radius: 1.05, forkColor: 0x2563eb },
-  { key: '珠海', label: '🍑 珠海 · 东澳岛', pos: [-0.65, 1.45], radius: 1.15, forkColor: 0xfb7185 },
-  { key: '汕头', label: '🍵 汕头 · 南澳岛', pos: [1.85, -0.65], radius: 1.15, forkColor: 0x16a34a },
-]
-
-export function CookieMap({ entries, activeEntry, hasSelectedCard, onSelectEntry }: CookieMapProps) {
-  const mountRef = useRef<HTMLDivElement>(null)
-  const controlsRef = useRef<OrbitControls | null>(null)
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null)
-  const [labelsPos, setLabelsPos] = useState<Record<string, { x: number; y: number; visible: boolean }>>({})
-
-  const activeRegion = activeEntry ? regionOf(activeEntry.place) : null
-  const activeRegionRef = useRef<string | null>(activeRegion)
-  const hoveredRef = useRef<string | null>(hoveredKey)
-  const isHomeRef = useRef<boolean>(Boolean(activeEntry?.isHome))
-
-  useEffect(() => {
-    activeRegionRef.current = activeRegion
-    isHomeRef.current = Boolean(activeEntry?.isHome)
-  }, [activeRegion, activeEntry?.isHome])
-
-  useEffect(() => {
-    hoveredRef.current = hoveredKey
-  }, [hoveredKey])
+export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSelectEntry }: CookieMapProps) {
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const x = useMotionValue(0)
+  const y = useMotionValue(0)
+  const scale = useMotionValue(1.55)
+  const inverseScale = useTransform(scale, (s) => 1 / s)
+  const pointers = useRef(new Map<number, Point>())
+  const dragOrigin = useRef<{ start: Point; ox: number; oy: number } | null>(null)
 
   const visitedRegions = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const e of entries) map.set(regionOf(e.place), e.id)
-    return map
+    const regions = new Map<string, string>()
+    for (const entry of entries) regions.set(regionOf(entry.place), entry.id)
+    return regions
   }, [entries])
 
-  const visitedRef = useRef(visitedRegions)
-  useEffect(() => {
-    visitedRef.current = visitedRegions
-  }, [visitedRegions])
-
-  useEffect(() => {
-    const container = mountRef.current
-    if (!container) return
-
-    const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.1, 100)
-    camera.position.set(0, 6.4, 6.8)
-    cameraRef.current = camera
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-    renderer.setSize(container.clientWidth, container.clientHeight)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    renderer.outputColorSpace = THREE.SRGBColorSpace
-    container.appendChild(renderer.domElement)
-
-    const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enableDamping = true
-    controls.dampingFactor = 0.06
-    controls.maxPolarAngle = Math.PI / 2.3
-    controls.minPolarAngle = 0.2
-    controls.minDistance = 5.2
-    controls.maxDistance = 12
-    controls.enablePan = false
-    controlsRef.current = controls
-
-    scene.add(new THREE.AmbientLight(0xfff8eb, 1.85))
-    const sunLight = new THREE.DirectionalLight(0xffe9c4, 1.35)
-    sunLight.position.set(-4.5, 8.5, 4.5)
-    sunLight.castShadow = true
-    sunLight.shadow.mapSize.set(1024, 1024)
-    sunLight.shadow.bias = -0.0005
-    scene.add(sunLight)
-
-                const tableCanvas = document.createElement('canvas')
-    tableCanvas.width = 512
-    tableCanvas.height = 512
-    const tCtx = tableCanvas.getContext('2d')!
-    const bgGrad = tCtx.createLinearGradient(0, 0, 512, 512)
-    bgGrad.addColorStop(0, '#f8ebd2')
-    bgGrad.addColorStop(0.5, '#f4e2c2')
-    bgGrad.addColorStop(1, '#ebd2a8')
-    tCtx.fillStyle = bgGrad
-    tCtx.fillRect(0, 0, 512, 512)
-    tCtx.save()
-    tCtx.rotate(-0.42)
-    tCtx.fillStyle = 'rgba(255, 250, 235, 0.45)'
-    tCtx.fillRect(-120, 60, 760, 75)
-    tCtx.fillRect(-120, 185, 760, 95)
-    tCtx.fillRect(-120, 330, 760, 65)
-    tCtx.restore()
-    const tableTex = new THREE.CanvasTexture(tableCanvas)
-    tableTex.colorSpace = THREE.SRGBColorSpace
-    const tableMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 24),
-      new THREE.MeshStandardMaterial({ map: tableTex, roughness: 0.85 }),
-    )
-    tableMesh.rotation.x = -Math.PI / 2
-    tableMesh.position.y = -0.18
-    tableMesh.receiveShadow = true
-    scene.add(tableMesh)
-
-    const PLANE_SIZE = 6.6
-    const SEGMENTS = 150
-    const reliefGeo = new THREE.PlaneGeometry(PLANE_SIZE, PLANE_SIZE, SEGMENTS, SEGMENTS)
-    reliefGeo.rotateX(-Math.PI / 2)
-
-    const baseHeights = new Float32Array((SEGMENTS + 1) * (SEGMENTS + 1))
-    const posAttr = reliefGeo.attributes.position as THREE.BufferAttribute
-
-    const reliefMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.42,
-      metalness: 0.02,
-      bumpScale: 0.06,
+  const positionedEntries = useMemo(() => {
+    const seen = new Map<string, number>()
+    return entries.map((entry) => {
+      const base = getEntryCoords(entry)
+      const key = `${Math.round(base.x / 5)}-${Math.round(base.y / 5)}`
+      const count = seen.get(key) ?? 0
+      seen.set(key, count + 1)
+      if (count === 0) return { entry, coords: base }
+      const angle = (count * 2.1) % (Math.PI * 2)
+      const radius = 6 + Math.floor(count / 3) * 4
+      return { entry, coords: { x: base.x + Math.cos(angle) * radius, y: base.y + Math.sin(angle) * radius } }
     })
+  }, [entries])
 
-    const loader = new THREE.TextureLoader()
-    loader.load('/dessert-map.png', (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace
-      tex.anisotropy = renderer.capabilities.getMaxAnisotropy()
-      reliefMat.map = tex
-      reliefMat.bumpMap = tex
-      reliefMat.needsUpdate = true
-
-      const img = tex.image as HTMLImageElement
-      const c = document.createElement('canvas')
-      c.width = SEGMENTS + 1
-      c.height = SEGMENTS + 1
-      const ctx = c.getContext('2d')!
-      ctx.drawImage(img, 0, 0, c.width, c.height)
-      const data = ctx.getImageData(0, 0, c.width, c.height).data
-
-      for (let i = 0; i < posAttr.count; i++) {
-        const vx = posAttr.getX(i)
-        const vz = posAttr.getZ(i)
-        const dist = Math.hypot(vx, vz)
-        const idx = i * 4
-        const r = data[idx] / 255
-        const g = data[idx + 1] / 255
-        const b = data[idx + 2] / 255
-        const sat = Math.max(r, g, b) - Math.min(r, g, b)
-        const luma = 0.299 * r + 0.587 * g + 0.114 * b
-
-        let h = dist < 3.05 ? 0.14 + Math.max(0, (3.05 - dist) * 0.02) : 0
-        if (dist < 2.75) {
-          h += sat * 0.42 + (1 - luma) * 0.12
-        }
-        baseHeights[i] = h
-        posAttr.setY(i, h)
-      }
-      posAttr.needsUpdate = true
-      reliefGeo.computeVertexNormals()
-    })
-
-    const reliefMesh = new THREE.Mesh(reliefGeo, reliefMat)
-    reliefMesh.castShadow = true
-    reliefMesh.receiveShadow = true
-    scene.add(reliefMesh)
-
-                const pinGroup = new THREE.Group()
-    const forkMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.25, metalness: 0.35 })
-    const forkShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.02, 0.95, 16), forkMat)
-    forkShaft.position.y = 0.65
-    const forkHead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 16), forkMat)
-    forkHead.position.y = 1.18
-    pinGroup.add(forkShaft, forkHead)
-    pinGroup.visible = false
-    scene.add(pinGroup)
-
-    const raycaster = new THREE.Raycaster()
-    const pointer = new THREE.Vector2()
-
-    const findCityAtPoint = (pt: THREE.Vector3) => {
-      for (const cfg of CITIES) {
-        if (Math.hypot(pt.x - cfg.pos[0], pt.z - cfg.pos[1]) <= cfg.radius) return cfg.key
-      }
-      return null
-    }
-
-    const updatePointer = (e: PointerEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect()
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
-      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
-    }
-
-    const onPointerMove = (e: PointerEvent) => {
-      updatePointer(e)
-      raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObject(reliefMesh, false)
-      const key = hits[0] ? findCityAtPoint(hits[0].point) : null
-      setHoveredKey(key)
-      renderer.domElement.style.cursor = key ? 'pointer' : 'grab'
-    }
-
-    const onClick = (e: PointerEvent) => {
-      updatePointer(e)
-      raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObject(reliefMesh, false)
-      const key = hits[0] ? findCityAtPoint(hits[0].point) : null
-      if (key) {
-        const entryId = visitedRef.current.get(key)
-        if (entryId) onSelectEntry(entryId)
-      }
-    }
-
-    renderer.domElement.addEventListener('pointermove', onPointerMove)
-    renderer.domElement.addEventListener('click', onClick)
-
-    const onResize = () => {
-      if (!container) return
-      camera.aspect = container.clientWidth / container.clientHeight
-      camera.updateProjectionMatrix()
-      renderer.setSize(container.clientWidth, container.clientHeight)
-    }
-    window.addEventListener('resize', onResize)
-
-    let frameId = 0
-    const clock = new THREE.Clock()
-    const hoverLift: Record<string, number> = {}
-
-    const animate = () => {
-      frameId = requestAnimationFrame(animate)
-      const t = clock.getElapsedTime()
-      controls.update()
-
-      let dirty = false
-      for (const cfg of CITIES) {
-        const isRaised = hoveredRef.current === cfg.key || activeRegionRef.current === cfg.key
-        const target = isRaised ? 0.34 : 0
-        const cur = hoverLift[cfg.key] ?? 0
-        if (Math.abs(target - cur) > 0.002) {
-          hoverLift[cfg.key] = cur + (target - cur) * 0.14
-          dirty = true
-        }
-      }
-
-      if (dirty) {
-        for (let i = 0; i < posAttr.count; i++) {
-          const vx = posAttr.getX(i)
-          const vz = posAttr.getZ(i)
-          let extra = 0
-          for (const cfg of CITIES) {
-            const lift = hoverLift[cfg.key] ?? 0
-            if (lift > 0.001) {
-              const d = Math.hypot(vx - cfg.pos[0], vz - cfg.pos[1])
-              if (d < cfg.radius) {
-                extra += lift * Math.cos((d / cfg.radius) * (Math.PI / 2))
-              }
-            }
-          }
-          posAttr.setY(i, baseHeights[i] + extra)
-        }
-        posAttr.needsUpdate = true
-        reliefGeo.computeVertexNormals()
-      }
-
-      const nextLabels: Record<string, { x: number; y: number; visible: boolean }> = {}
-      for (const cfg of CITIES) {
-        const lift = hoverLift[cfg.key] ?? 0
-        const worldPos = new THREE.Vector3(cfg.pos[0], 0.32 + lift, cfg.pos[1] + 0.65)
-        worldPos.project(camera)
-        nextLabels[cfg.key] = {
-          x: (worldPos.x * 0.5 + 0.5) * container.clientWidth,
-          y: (-worldPos.y * 0.5 + 0.5) * container.clientHeight,
-          visible: worldPos.z < 1,
-        }
-      }
-
-      const activeKey = activeRegionRef.current
-      if (activeKey) {
-        const cfg = CITIES.find((c) => c.key === activeKey)
-        if (cfg) {
-          const lift = hoverLift[cfg.key] ?? 0
-          pinGroup.visible = true
-          pinGroup.position.x += (cfg.pos[0] - pinGroup.position.x) * 0.16
-          pinGroup.position.z += (cfg.pos[1] - pinGroup.position.z) * 0.16
-          pinGroup.position.y = 0.42 + lift + Math.sin(t * 4) * 0.04
-          forkMat.color.setHex(isHomeRef.current ? 0xf97316 : cfg.forkColor)
-        }
-      } else {
-        pinGroup.visible = false
-      }
-
-      setLabelsPos(nextLabels)
-      renderer.render(scene, camera)
-    }
-    animate()
-
-    return () => {
-      cancelAnimationFrame(frameId)
-      window.removeEventListener('resize', onResize)
-      renderer.domElement.removeEventListener('pointermove', onPointerMove)
-      renderer.domElement.removeEventListener('click', onClick)
-      renderer.dispose()
-      if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement)
-    }
-  }, [onSelectEntry])
-
-  const resetCamera = () => {
-    if (cameraRef.current && controlsRef.current) {
-      cameraRef.current.position.set(0, 6.4, 6.8)
-      controlsRef.current.target.set(0, 0, 0)
-      controlsRef.current.update()
-    }
+  const stageSize = () => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    return { width: rect?.width ?? 800, height: rect?.height ?? 500, left: rect?.left ?? 0, top: rect?.top ?? 0 }
   }
 
+  const focusPoint = (targetX: number, targetY: number, targetScale: number, animated = true) => {
+    const s = clamp(targetScale, MIN_SCALE, MAX_SCALE)
+    const { width, height } = stageSize()
+    const nx = width / 2 - (targetX / MAP_WIDTH) * width * s
+    const ny = height / 2 - (targetY / MAP_HEIGHT) * height * s
+    if (animated) { animate(scale, s, SPRING); animate(x, nx, SPRING); animate(y, ny, SPRING) }
+    else { scale.set(s); x.set(nx); y.set(ny) }
+  }
+
+  const targetCoords = activeEntry ? getEntryCoords(activeEntry) : { x: 495, y: 375 }
+  const targetZoom = activeEntry ? 2.2 : 1.55
+
+  useEffect(() => { focusPoint(targetCoords.x, targetCoords.y, targetZoom, true) }, [activeEntry?.id, hopKey])
+
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const factor = Math.exp(-e.deltaY * 0.002)
+      const s = scale.get()
+      const next = clamp(s * factor, MIN_SCALE, MAX_SCALE)
+      const { left, top } = stageSize()
+      const px = e.clientX - left, py = e.clientY - top, ratio = next / s
+      scale.set(next); x.set(px - (px - x.get()) * ratio); y.set(py - (py - y.get()) * ratio)
+    }
+    viewport.addEventListener('wheel', onWheel, { passive: false })
+    return () => viewport.removeEventListener('wheel', onWheel)
+  }, [])
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    x.stop(); y.stop(); pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    dragOrigin.current = { start: { x: e.clientX, y: e.clientY }, ox: x.get(), oy: y.get() }
+  }
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragOrigin.current || !pointers.current.has(e.pointerId)) return
+    x.set(dragOrigin.current.ox + (e.clientX - dragOrigin.current.start.x))
+    y.set(dragOrigin.current.oy + (e.clientY - dragOrigin.current.start.y))
+  }
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); if (pointers.current.size === 0) dragOrigin.current = null }
+
+  const activeRegion = activeEntry ? regionOf(activeEntry.place) : null
+
   return (
-    <div className="relative h-full w-full select-none overflow-hidden rounded-[2rem]">
-      <div ref={mountRef} className="h-full w-full" aria-label="3D 浮雕手绘甜品舞台" />
-      {CITIES.map((cfg) => {
-        const pos = labelsPos[cfg.key]
-        if (!pos || !pos.visible) return null
-        const entryId = visitedRegions.get(cfg.key)
-        const isRaised = hoveredKey === cfg.key || (hasSelectedCard && activeRegion === cfg.key)
-        return (
-          <button
-            key={cfg.key}
-            type="button"
-            onMouseEnter={() => setHoveredKey(cfg.key)}
-            onMouseLeave={() => setHoveredKey(null)}
-            onClick={entryId ? () => onSelectEntry(entryId) : undefined}
-            style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
-            className={cn(
-              'pointer-events-auto absolute z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-3 py-0.5 font-display text-xs shadow-md transition-colors',
-              isRaised ? 'strawberry-icing text-white' : 'icing text-choco opacity-95',
-              entryId ? 'cursor-pointer' : 'cursor-default',
-            )}
-          >
-            {cfg.label}
-          </button>
-        )
-      })}
-      <div className="absolute bottom-3 left-3 flex flex-col gap-2">
-        <button type="button" onClick={resetCamera} aria-label="重置3D视角" title="重置 3D 视角" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco">
-          <RotateCcw className="size-4" />
-        </button>
+    <div ref={viewportRef} className="relative h-full w-full cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing" style={{ containerType: 'size' }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} role="application" aria-label="广东焦糖曲奇地图">
+      <div className="flex h-full w-full items-center justify-center p-2 sm:p-4">
+        <div ref={stageRef} className="relative" style={{ width: `min(100cqw - 1rem, (100cqh - 1rem) * ${MAP_WIDTH / MAP_HEIGHT})`, aspectRatio: `${MAP_WIDTH} / ${MAP_HEIGHT}` }}>
+          <motion.div className="absolute inset-0" style={{ x, y, scale, originX: 0, originY: 0 }}>
+            <OriginalCookieSvg visitedRegions={visitedRegions} activeRegion={activeRegion} onSelectEntry={onSelectEntry} />
+
+            {positionedEntries.map(({ entry, coords }) => {
+              const isActive = hasSelectedCard && entry.id === activeEntry?.id
+              const label = entry.isHome ? `🏠 ${entry.spot || '温暖小家'}` : entry.spot || entry.place
+              return (
+                <motion.div key={entry.id} className={cn('absolute h-0 w-0', isActive ? 'z-20' : 'z-10')} style={{ left: `${(coords.x / MAP_WIDTH) * 100}%`, top: `${(coords.y / MAP_HEIGHT) * 100}%`, scale: inverseScale, originX: 0, originY: 0 }}>
+                  <button type="button" onClick={() => onSelectEntry(entry.id)} onPointerDown={(e) => e.stopPropagation()} className="group absolute left-0 top-0 flex -translate-x-1/2 translate-y-1 flex-col items-center gap-0.5">
+                    <span className={cn('block size-3 rounded-full border-2 border-cream bg-choco shadow transition-transform group-hover:scale-125', isActive && 'scale-125 bg-berry')} />
+                    <span className={cn('max-w-[105px] truncate whitespace-nowrap rounded-full px-2 py-0.5 font-display text-[11px] text-choco shadow-sm', isActive ? 'strawberry-icing text-white' : 'icing')}>{label}</span>
+                  </button>
+                </motion.div>
+              )
+            })}
+
+            {activeEntry && <StrawberryPin place={{ name: activeEntry.spot || activeEntry.place, x: targetCoords.x, y: targetCoords.y }} city={activeEntry.place} isHome={activeEntry.isHome} hopKey={hopKey} inverseScale={inverseScale} />}
+          </motion.div>
+        </div>
+      </div>
+
+      <div className="absolute bottom-3 left-3 flex flex-col gap-2" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" onClick={() => focusPoint(targetCoords.x, targetCoords.y, scale.get() * 1.4)} aria-label="放大" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"><Plus className="size-4" /></button>
+        <button type="button" onClick={() => focusPoint(targetCoords.x, targetCoords.y, scale.get() / 1.4)} aria-label="缩小" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"><Minus className="size-4" /></button>
+        <button type="button" onClick={() => focusPoint(495, 375, 1.55)} aria-label="重置" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"><LocateFixed className="size-4" /></button>
       </div>
     </div>
+  )
+}
+
+const THICKNESS = Array.from({ length: 12 }, (_, i) => 12 - i)
+
+function OriginalCookieSvg({ visitedRegions, activeRegion, onSelectEntry }: { visitedRegions: Map<string, string>; activeRegion: string | null; onSelectEntry: (id: string) => void }) {
+  return (
+    <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="absolute inset-0 h-full w-full overflow-visible">
+      <defs>
+        <linearGradient id="dough" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#f8dcad" /><stop offset="1" stopColor="#e8b676" /></linearGradient>
+        <linearGradient id="dough-baked" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#efc283" /><stop offset="1" stopColor="#d3924c" /></linearGradient>
+        <linearGradient id="dough-active" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#ffd0d7" /><stop offset="1" stopColor="#f08aa0" /></linearGradient>
+        <pattern id="cookie-speckle" width="44" height="44" patternUnits="userSpaceOnUse">
+          <circle cx="8" cy="10" r="1.2" fill="#a8652f" opacity="0.32" /><circle cx="31" cy="7" r="0.9" fill="#a8652f" opacity="0.28" />
+          <circle cx="22" cy="27" r="1.4" fill="#8f5326" opacity="0.25" /><circle cx="39" cy="34" r="1" fill="#a8652f" opacity="0.3" />
+          <circle cx="13" cy="36" r="0.9" fill="#fff4de" opacity="0.7" /><circle cx="35" cy="19" r="0.9" fill="#fff4de" opacity="0.6" />
+        </pattern>
+        <filter id="puffy" x="-5%" y="-5%" width="110%" height="110%">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur" />
+          <feSpecularLighting in="blur" surfaceScale="5" specularConstant="0.75" specularExponent="16" lightingColor="#fff4e2" result="spec"><fePointLight x="350" y="-200" z="400" /></feSpecularLighting>
+          <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
+          <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.55" k4="0" />
+        </filter>
+        <filter id="drop" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="10" dy="22" stdDeviation="12" floodColor="#7a4320" floodOpacity="0.32" /></filter>
+      </defs>
+      <g filter="url(#drop)">
+        {THICKNESS.map((offset) => (
+          <g key={offset} transform={`translate(0 ${offset})`}>
+            {MAP_REGIONS.map((region) => (<path key={region.name} d={region.d} fill={offset > 7 ? '#9a5a28' : '#b8763c'} stroke={offset > 7 ? '#9a5a28' : '#b8763c'} strokeWidth="3" strokeLinejoin="round" />))}
+          </g>
+        ))}
+        <g filter="url(#puffy)">
+          {MAP_REGIONS.map((region) => {
+            const entryId = visitedRegions.get(region.name)
+            const isActive = region.name === activeRegion
+            return (
+              <path
+                key={region.name}
+                d={region.d}
+                fill={isActive ? 'url(#dough-active)' : entryId ? 'url(#dough-baked)' : 'url(#dough)'}
+                stroke="#fff3dd"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+                className={cn(entryId && 'cursor-pointer')}
+                onClick={entryId ? () => onSelectEntry(entryId) : undefined}
+              />
+            )
+          })}
+          {MAP_REGIONS.map((region) => (<path key={`${region.name}-tex`} d={region.d} fill="url(#cookie-speckle)" pointerEvents="none" />))}
+        </g>
+      </g>
+    </svg>
   )
 }
