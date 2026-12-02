@@ -2,14 +2,14 @@
 
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Cookie, Plus } from 'lucide-react'
+import { Heart, Plus } from 'lucide-react'
 import { CookieMap } from './cookie-map'
 import { CalendarStrip } from './calendar-strip'
 import { DiaryCard } from './diary-card'
 import { PhotoLightbox } from './photo-lightbox'
 import { NewEntryDialog } from './new-entry-dialog'
 import { deleteEntry, saveEntry, useDiaryEntries } from '@/lib/diary-store'
-import { SEED_ENTRIES, type DiaryEntry, type Photo } from '@/lib/diary'
+import { type DiaryEntry, type Photo } from '@/lib/diary'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
 
@@ -28,18 +28,18 @@ function useIsDesktop() {
 export function DiaryApp({ today }: { today: string }) {
   const entries = useDiaryEntries()
   const isDesktop = useIsDesktop()
-  const latestSeed = SEED_ENTRIES[SEED_ENTRIES.length - 1]
 
-  const [selectedId, setSelectedId] = useState<string>(latestSeed.id)
-  const [selectedDate, setSelectedDate] = useState(latestSeed.date)
+  const [selectedId, setSelectedId] = useState<string>('')
+  const [selectedDate, setSelectedDate] = useState(today)
   const [cardOpen, setCardOpen] = useState(true)
   const [lightbox, setLightbox] = useState<{ photos: Photo[]; index: number | null }>({ photos: [], index: null })
   const [dialog, setDialog] = useState<{ open: boolean; date: string }>({ open: false, date: today })
 
   const selectedEntry =
-    entries.find((entry) => entry.id === selectedId) ?? entries.find((entry) => entry.date === selectedDate)
-  const activeEntry = selectedEntry ?? entries[entries.length - 1] ?? latestSeed
-  const spotsCount = new Set(entries.map((entry) => entry.spot || entry.place)).size
+    entries.find((entry) => entry.id === selectedId) ??
+    entries.find((entry) => entry.date === selectedDate) ??
+    entries[entries.length - 1]
+  const spotsCount = new Set(entries.map((entry) => (entry.isHome ? '温暖小家' : entry.spot || entry.place))).size
 
   const selectDate = (date: string) => {
     const dayEntries = entries.filter((item) => item.date === date)
@@ -72,7 +72,8 @@ export function DiaryApp({ today }: { today: string }) {
   }
 
   const handleDelete = (entry: DiaryEntry) => {
-    if (window.confirm(`确定要把 ${entry.date}「${entry.spot || entry.place}」的这块饼干吃掉（删除）吗？`)) {
+    const name = entry.isHome ? '温暖小家' : entry.spot || entry.place
+    if (window.confirm(`确定要删除 ${entry.date}「${name}」的这条约会记录吗？`)) {
       deleteEntry(entry.id)
     }
   }
@@ -86,34 +87,33 @@ export function DiaryApp({ today }: { today: string }) {
   return (
     <main className="baking-paper flex h-dvh flex-col overflow-hidden">
       <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4 sm:px-6">
-        <span className="cookie flex size-11 shrink-0 items-center justify-center rounded-full text-choco">
-          <Cookie className="size-6" aria-hidden="true" />
+        <span className="strawberry-icing flex size-11 shrink-0 items-center justify-center rounded-full text-white">
+          <Heart className="size-6 fill-current" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-xl text-choco sm:text-2xl">情侣日记</h1>
-          <p className="hidden text-sm text-muted-foreground sm:block">把我们一起走过的每座城、逛过的每家店，烤成甜甜的小饼干</p>
+          <p className="hidden text-sm text-muted-foreground sm:block">把我们一起走过的每座城、宅在家的每一天，烤成甜甜的小饼干</p>
         </div>
         <p className="icing hidden rounded-full px-4 py-1.5 text-sm text-choco md:block">
-          已烤 <strong className="font-display text-berry">{entries.length}</strong> 块 · 打卡{' '}
-          <strong className="font-display text-berry">{spotsCount}</strong> 个好去处
+          已记录 <strong className="font-display text-berry">{entries.length}</strong> 次约会 · 解锁{' '}
+          <strong className="font-display text-berry">{spotsCount}</strong> 个足迹
         </p>
         <button
           type="button"
-          onClick={() => setDialog({ open: true, date: selectedEntry ? today : selectedDate })}
+          onClick={() => setDialog({ open: true, date: today })}
           className="strawberry-icing cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 font-display text-sm text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-berry/40 sm:text-base"
         >
           <Plus className="size-4" aria-hidden="true" />
-          <span className="sm:hidden">烤新日记</span>
-          <span className="hidden sm:inline">烤一块新日记</span>
+          <span>记录新约会</span>
         </button>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 sm:px-6 lg:flex-row lg:gap-6">
-        <section aria-label="广东省地图" className="relative min-h-[30dvh] flex-1">
+        <section aria-label="专属情侣地图" className="relative min-h-[30dvh] flex-1">
           <CookieMap
             entries={entries}
-            activeEntry={activeEntry}
-            hopKey={`${activeEntry.id}-${selectedDate}`}
+            activeEntry={selectedEntry}
+            hopKey={`${selectedEntry?.id ?? 'empty'}-${selectedDate}`}
             hasSelectedCard={Boolean(selectedEntry)}
             onSelectEntry={selectEntryById}
           />
@@ -122,7 +122,7 @@ export function DiaryApp({ today }: { today: string }) {
         <AnimatePresence mode="wait" initial={false}>
           {cardOpen && (
             <motion.div
-              key={selectedId || selectedDate}
+              key={selectedEntry?.id || 'welcome'}
               className="max-h-[46dvh] min-h-0 shrink-0 lg:max-h-none lg:w-[420px] lg:py-2"
               initial={isDesktop ? { opacity: 0, x: 60, rotate: 2 } : { opacity: 0, y: 60 }}
               animate={{ opacity: 1, x: 0, y: 0, rotate: 0 }}
@@ -130,7 +130,7 @@ export function DiaryApp({ today }: { today: string }) {
               transition={{ type: 'spring', stiffness: 260, damping: 26 }}
             >
               <DiaryCard
-                date={selectedDate}
+                date={selectedEntry?.date ?? selectedDate}
                 entry={selectedEntry}
                 onClose={() => setCardOpen(false)}
                 onOpenPhoto={(photos, index) => setLightbox({ photos, index })}
@@ -143,7 +143,7 @@ export function DiaryApp({ today }: { today: string }) {
       </div>
 
       <div className="shrink-0 px-3 pb-3 sm:px-6 sm:pb-5">
-        <CalendarStrip entries={entries} selectedDate={selectedDate} today={today} onSelect={selectDate} />
+        <CalendarStrip entries={entries} selectedDate={selectedEntry?.date ?? selectedDate} today={today} onSelect={selectDate} />
       </div>
 
       <PhotoLightbox photos={lightbox.photos} index={lightbox.index} onIndexChange={setLightboxIndex} />
