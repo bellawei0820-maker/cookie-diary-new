@@ -1,12 +1,11 @@
 'use client'
 
-import { CookingPot, MapPin, Plus, Trash2, X } from 'lucide-react'
+import { CalendarHeart, Home, MapPin, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { formatDate, type DiaryEntry, type Photo } from '@/lib/diary'
-import { cn } from '@/lib/utils'
 
 type DiaryCardProps = {
   date: string
-  entry: DiaryEntry | undefined
+  entry?: DiaryEntry
   onClose: () => void
   onOpenPhoto: (photos: Photo[], index: number) => void
   onCreate: (date: string) => void
@@ -14,125 +13,110 @@ type DiaryCardProps = {
 }
 
 export function DiaryCard({ date, entry, onClose, onOpenPhoto, onCreate, onDelete }: DiaryCardProps) {
-  return (
-    <article
-      aria-labelledby="diary-card-title"
-      className="icing relative flex max-h-full flex-col overflow-hidden rounded-[2rem]"
-    >
-      <span aria-hidden="true" className="absolute left-1/2 top-0 h-6 w-28 -translate-x-1/2 -translate-y-2 rotate-[-2deg] rounded-sm bg-berry/30" />
-
-      <header className="flex items-start gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 pb-3 pt-5">
-        <div className="min-w-0 flex-1">
-          <h2 id="diary-card-title" className="font-display text-xl leading-snug text-choco sm:text-2xl">
-            {formatDate(date)}
-            {entry && <span className="text-caramel"> · {entry.place}</span>}
-          </h2>
-          {entry?.spot && (
-            <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-              <MapPin className="size-3.5 shrink-0 text-berry" aria-hidden="true" />
-              <span className="truncate">{entry.spot}</span>
-            </p>
-          )}
+  if (!entry) {
+    return (
+      <article className="icing flex h-full flex-col items-center justify-center gap-4 rounded-[2rem] p-6 text-center">
+        <span className="strawberry-icing flex size-14 items-center justify-center rounded-full text-white shadow-md">
+          <Sparkles className="size-7" />
+        </span>
+        <div className="space-y-1.5">
+          <h2 className="font-display text-xl text-choco">欢迎来到我们的情侣日记</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            四座专属甜品城市已经准备好啦！点击下方按钮，记下我们的第一次约会或宅家日常吧。
+          </p>
         </div>
-        {entry && (
+        <button
+          type="button"
+          onClick={() => onCreate(date)}
+          className="strawberry-icing cookie-press inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 font-display text-base text-white"
+        >
+          <Plus className="size-4" />
+          <span>写下第一篇日记</span>
+        </button>
+      </article>
+    )
+  }
+
+  // 合并所有照片为一个自由相册；没传照片时自动隐藏，绝不出现“还没传”提示
+  const allPhotos: Photo[] = [...(entry.foods ?? []), ...(entry.fun ?? [])].filter((p) => p.src)
+
+  return (
+    <article className="icing flex h-full flex-col overflow-hidden rounded-[2rem]">
+      <header className="flex items-start gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 pb-3.5 pt-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-caramel">
+            <CalendarHeart className="size-3.5 text-berry" />
+            <span>{formatDate(entry.date)}</span>
+            <span>·</span>
+            <span>{entry.place}</span>
+          </p>
+          <h2 className="flex items-center gap-1.5 truncate font-display text-xl text-choco">
+            {entry.isHome ? (
+              <>
+                <Home className="size-5 shrink-0 text-orange-500" />
+                <span>{entry.spot || '温暖小家 · 宅家日常'}</span>
+              </>
+            ) : (
+              <>
+                <MapPin className="size-5 shrink-0 text-berry" />
+                <span>{entry.spot || entry.place}</span>
+              </>
+            )}
+          </h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => onDelete(entry)}
-            aria-label="删除这篇日记"
-            title="删除这篇日记"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-berry/40"
+            aria-label="删除日记"
+            title="删除这条记录"
+            className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-caramel hover:text-destructive"
           >
             <Trash2 className="size-4" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="收起日记卡片"
-          className="cookie cookie-press flex size-9 shrink-0 items-center justify-center rounded-full text-choco focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-berry/50"
-        >
-          <X className="size-4" />
-        </button>
-      </header>
-
-      {entry ? (
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-6 pt-4">
-          <PhotoRail title="【🍜 今天吃的美食】" photos={entry.foods} tone="food" onOpen={onOpenPhoto} />
-          <PhotoRail title="【🎡 打卡游玩】" photos={entry.fun} tone="fun" onOpen={onOpenPhoto} />
-          <section aria-label="游玩心得">
-            <h3 className="mb-1 font-display text-sm text-caramel">今日心得</h3>
-            <p className="lined-paper whitespace-pre-wrap text-[15px] text-choco">{entry.note}</p>
-          </section>
-        </div>
-      ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-          <span className="flex size-16 items-center justify-center rounded-full border-2 border-dashed border-[#e3c59b] bg-[#fdf3e2] text-caramel">
-            <CookingPot className="size-7" aria-hidden="true" />
-          </span>
-          <p className="font-display text-lg text-choco">这一天的饼干还没有烤哦</p>
-          <p className="text-sm text-muted-foreground">把今天的吃喝玩乐放进烤箱，留下一块香香的回忆吧。</p>
           <button
             type="button"
-            onClick={() => onCreate(date)}
-            className="strawberry-icing cookie-press mt-2 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 font-display text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-berry/40"
+            onClick={onClose}
+            aria-label="收起卡片"
+            className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"
           >
-            <Plus className="size-4" aria-hidden="true" />
-            为这天烤一块日记
+            <X className="size-4" />
           </button>
         </div>
-      )}
-    </article>
-  )
-}
+      </header>
 
-function PhotoRail({
-  title,
-  photos,
-  tone,
-  onOpen,
-}: {
-  title: string
-  photos: Photo[]
-  tone: 'food' | 'fun'
-  onOpen: (photos: Photo[], index: number) => void
-}) {
-  return (
-    <section aria-label={title}>
-      <h3
-        className={cn(
-          'mb-2 inline-flex rounded-full px-3 py-1 font-display text-sm',
-          tone === 'food' ? 'bg-[#fde3c2] text-[#9a5a28]' : 'bg-[#fbdbe1] text-[#b8455c]',
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {/* 只有真正传了照片才展示相册区，0 张照片时完全隐藏 */}
+        {allPhotos.length > 0 && (
+          <section aria-label="约会照片" className="space-y-2">
+            <div className={allPhotos.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-2.5'}>
+              {allPhotos.map((photo, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => onOpenPhoto(allPhotos, index)}
+                  className="group overflow-hidden rounded-2xl border-2 border-[#ecd2ad] bg-white text-left shadow-sm transition hover:border-berry"
+                >
+                  <div className={allPhotos.length === 1 ? 'aspect-[16/10] w-full overflow-hidden' : 'aspect-square w-full overflow-hidden'}>
+                    <img
+                      src={photo.src}
+                      alt={photo.caption || '约会照片'}
+                      className="size-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  </div>
+                  {photo.caption && (
+                    <p className="truncate px-2.5 py-1.5 text-xs text-choco">{photo.caption}</p>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
         )}
-      >
-        {title}
-      </h3>
-      {photos.length === 0 ? (
-        <p className="text-sm text-muted-foreground">这一栏还空着呢～</p>
-      ) : (
-        <ul className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2">
-          {photos.map((photo, index) => (
-            <li key={`${photo.src}-${index}`} className="w-44 shrink-0 snap-start sm:w-48">
-              <button
-                type="button"
-                onClick={() => onOpen(photos, index)}
-                className={cn(
-                  'group block w-full rounded-2xl bg-white p-1.5 pb-2 text-left shadow-[0_4px_0_#e3c59b,0_8px_14px_rgba(110,60,25,0.15)] transition-transform hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-berry/50',
-                  index % 2 === 0 ? 'rotate-[-1.5deg]' : 'rotate-[1.5deg]',
-                )}
-                aria-label={`放大查看：${photo.caption || '照片'}`}
-              >
-                <img
-                  src={photo.src || '/placeholder.svg'}
-                  alt={photo.caption || '日记照片'}
-                  loading="lazy"
-                  className="aspect-[4/3] w-full rounded-xl object-cover"
-                />
-                {photo.caption && <span className="mt-1.5 block truncate px-1 text-xs text-choco/80">{photo.caption}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+
+        <section aria-label="约会心得" className="rounded-2xl bg-[#fdf3e2] p-4">
+          <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-choco">{entry.note}</p>
+        </section>
+      </div>
+    </article>
   )
 }
