@@ -114,7 +114,7 @@ export function DiaryApp({ today }: { today: string }) {
 
   const handleDelete = (entry: DiaryEntry) => {
     if (!unlocked) {
-      window.alert('当前为只读保护模式，请先点击右上角「🔒 只读锁」输入口令后再操作')
+      window.alert('当前为只读保护模式，请先点击右上角小锁输入口令后再操作')
       return
     }
     const name = entry.isHome ? '悠享居' : entry.spot || entry.place
@@ -144,21 +144,11 @@ export function DiaryApp({ today }: { today: string }) {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2.5">
           <p className="icing hidden rounded-full px-3.5 py-1.5 text-xs text-choco lg:block">
             已记录 <strong className="font-display text-berry">{entries.length}</strong> 次 ·{' '}
             <strong className="font-display text-berry">{spotsCount}</strong> 个足迹
           </p>
-
-          <button
-            type="button"
-            onClick={handleToggleLock}
-            title={unlocked ? '点击重新锁定为只读模式' : '输入口令解锁编辑'}
-            className="cookie cookie-press inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-2 font-display text-xs text-choco sm:text-sm"
-          >
-            {unlocked ? <Unlock className="size-3.5 text-emerald-600" /> : <Lock className="size-3.5 text-berry" />}
-            <span>{unlocked ? '已解锁' : '只读锁'}</span>
-          </button>
 
           {unlocked && (
             <button
@@ -170,6 +160,16 @@ export function DiaryApp({ today }: { today: string }) {
               <span>记录新约会</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleToggleLock}
+            aria-label={unlocked ? '已解锁（点击重新上锁）' : '只读锁（点击输入口令解锁）'}
+            title={unlocked ? '已解锁（点击重新上锁）' : '只读锁（点击输入口令解锁）'}
+            className="cookie cookie-press flex size-9 shrink-0 items-center justify-center rounded-full text-choco"
+          >
+            {unlocked ? <Unlock className="size-4 text-emerald-600" /> : <Lock className="size-4 text-berry" />}
+          </button>
         </div>
       </header>
 
