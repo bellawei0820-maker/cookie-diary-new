@@ -3,17 +3,13 @@
 import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
-import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
+import { MAP_HEIGHT, MAP_WIDTH, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
 import { StrawberryPin } from './strawberry-pin'
 import { cn } from '@/lib/utils'
 
-const MIN_SCALE = 2.0
-const MAX_SCALE = 6.5
-const SPRING = { type: 'spring', stiffness: 220, damping: 30 } as const
-
-// 将汕头与南澳岛精准平移到拼盘右侧黄金位置
-const ST_SHIFT_X = -150
-const ST_SHIFT_Y = 24
+const MIN_SCALE = 1.8
+const MAX_SCALE = 5.5
+const SPRING = { type: 'spring', stiffness: 220, damping: 28 } as const
 
 type Point = { x: number; y: number }
 type CookieMapProps = {
@@ -26,11 +22,28 @@ type CookieMapProps = {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-function toDisplayCoords(city: string, raw: { x: number; y: number }) {
-  if (city.includes('汕头') || city.includes('南澳')) {
-    return { x: raw.x + ST_SHIFT_X, y: raw.y + ST_SHIFT_Y }
+// 将五座城市的坐标精准映射到法式甜品托盘上的对应甜品位置
+function toPlatterCoords(city: string, raw: { x: number; y: number }) {
+  if (city.includes('佛山') || city.includes('顺德')) {
+    return { x: 432 + (raw.x - 448) * 0.4, y: 378 + (raw.y - 365) * 0.4 }
   }
-  return raw
+  if (city.includes('深圳')) {
+    return { x: 525 + (raw.x - 522) * 0.4, y: 392 + (raw.y - 386) * 0.4 }
+  }
+  if (city.includes('东澳')) {
+    return { x: 486, y: 446 }
+  }
+  if (city.includes('珠海')) {
+    return { x: 465 + (raw.x - 458) * 0.4, y: 426 + (raw.y - 412) * 0.4 }
+  }
+  if (city.includes('南澳')) {
+    return { x: 582, y: 368 }
+  }
+  if (city.includes('汕头')) {
+    return { x: 556 + (raw.x - 695) * 0.4, y: 356 + (raw.y - 355) * 0.4 }
+  }
+  // 广州（含回家）
+  return { x: 482 + (raw.x - 468) * 0.45, y: 342 + (raw.y - 350) * 0.45 }
 }
 
 export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSelectEntry }: CookieMapProps) {
@@ -38,7 +51,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
   const stageRef = useRef<HTMLDivElement>(null)
   const x = useMotionValue(0)
   const y = useMotionValue(0)
-  const scale = useMotionValue(2.65)
+  const scale = useMotionValue(2.55)
   const inverseScale = useTransform(scale, (s) => 1 / s)
   const pointers = useRef(new Map<number, Point>())
   const dragOrigin = useRef<{ start: Point; ox: number; oy: number } | null>(null)
@@ -52,13 +65,13 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
   const positionedEntries = useMemo(() => {
     const seen = new Map<string, number>()
     return entries.map((entry) => {
-      const base = toDisplayCoords(entry.place, getEntryCoords(entry))
-      const key = `${Math.round(base.x / 5)}-${Math.round(base.y / 5)}`
+      const base = toPlatterCoords(entry.isHome ? '广州' : entry.spot || entry.place, getEntryCoords(entry))
+      const key = `${Math.round(base.x / 6)}-${Math.round(base.y / 6)}`
       const count = seen.get(key) ?? 0
       seen.set(key, count + 1)
       if (count === 0) return { entry, coords: base }
       const angle = (count * 2.1) % (Math.PI * 2)
-      const radius = 5 + Math.floor(count / 3) * 4
+      const radius = 6 + Math.floor(count / 3) * 4
       return { entry, coords: { x: base.x + Math.cos(angle) * radius, y: base.y + Math.sin(angle) * radius } }
     })
   }, [entries])
@@ -85,9 +98,9 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
   }
 
   const targetCoords = activeEntry
-    ? toDisplayCoords(activeEntry.place, getEntryCoords(activeEntry))
-    : { x: 498, y: 378 }
-  const targetZoom = activeEntry ? 2.95 : 2.65
+    ? toPlatterCoords(activeEntry.isHome ? '广州' : activeEntry.spot || activeEntry.place, getEntryCoords(activeEntry))
+    : { x: 495, y: 382 }
+  const targetZoom = activeEntry ? 2.85 : 2.55
 
   useEffect(() => {
     focusPoint(targetCoords.x, targetCoords.y, targetZoom, true)
@@ -146,7 +159,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       role="application"
-      aria-label="五城高定法式甜品拼盘地图"
+      aria-label="手绘法式甜品拼盘地图"
     >
       <div className="flex h-full w-full items-center justify-center p-2 sm:p-4">
         <div
@@ -158,7 +171,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
           }}
         >
           <motion.div className="absolute inset-0" style={{ x, y, scale, originX: 0, originY: 0 }}>
-            <PatisseriePlatterSvg visitedRegions={visitedRegions} activeRegion={activeRegion} onSelectEntry={onSelectEntry} />
+            <HandcraftedPastryPlatter visitedRegions={visitedRegions} activeRegion={activeRegion} onSelectEntry={onSelectEntry} />
 
             {positionedEntries.map(({ entry, coords }) => {
               const isActive = hasSelectedCard && entry.id === activeEntry?.id
@@ -206,7 +219,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
         <button type="button" onClick={() => focusPoint(targetCoords.x, targetCoords.y, scale.get() / 1.35)} aria-label="缩小" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco">
           <Minus className="size-4" />
         </button>
-        <button type="button" onClick={() => focusPoint(498, 378, 2.65)} aria-label="重置" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco">
+        <button type="button" onClick={() => focusPoint(495, 382, 2.55)} aria-label="重置" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco">
           <LocateFixed className="size-4" />
         </button>
       </div>
@@ -214,154 +227,132 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSel
   )
 }
 
-function getPatisserieStyle(name: string) {
-  if (name.startsWith('广州')) {
-    return { top: 'url(#pat-gz)', sideDark: '#9d435c', sideLight: '#d4748e', icing: '#fff5f7', label: '#881337', shift: 'translate(0 0)' }
-  }
-  if (name.startsWith('佛山')) {
-    return { top: 'url(#pat-fs)', sideDark: '#9a5b25', sideLight: '#cf8b46', icing: '#fffbeb', label: '#78350f', shift: 'translate(0 0)' }
-  }
-  if (name.startsWith('深圳')) {
-    return { top: 'url(#pat-sz)', sideDark: '#47688a', sideLight: '#7a9ec2', icing: '#f0f9ff', label: '#1e3a8a', shift: 'translate(0 0)' }
-  }
-  if (name.startsWith('珠海')) {
-    return { top: 'url(#pat-zh)', sideDark: '#a65e46', sideLight: '#dc8d72', icing: '#fff7ed', label: '#7c2d12', shift: 'translate(0 0)' }
-  }
-  return { top: 'url(#pat-st)', sideDark: '#4a7c64', sideLight: '#7cb598', icing: '#f0fdf4', label: '#064e3b', shift: `translate(${ST_SHIFT_X} ${ST_SHIFT_Y})` }
-}
+function HandcraftedPastryPlatter({ visitedRegions, activeRegion, onSelectEntry }: { visitedRegions: Map<string, string>; activeRegion: string | null; onSelectEntry: (id: string) => void }) {
+  const pastries = [
+    {
+      key: '广州',
+      label: '广州',
+      lx: 482,
+      ly: 356,
+      d: 'M454,336 C454,316 476,308 482,322 C488,308 510,316 510,336 C510,352 482,368 482,368 C482,368 454,352 454,336 Z',
+      top: 'url(#pastry-gz)',
+      side: '#d46a84',
+      text: '#881337',
+    },
+    {
+      key: '佛山',
+      label: '佛山顺德',
+      lx: 432,
+      ly: 382,
+      d: 'M405,378 C405,360 459,360 459,378 C459,396 405,396 405,378 Z',
+      top: 'url(#pastry-fs)',
+      side: '#c8823b',
+      text: '#78350f',
+    },
+    {
+      key: '深圳',
+      label: '深圳',
+      lx: 525,
+      ly: 396,
+      d: 'M496,392 C496,374 554,374 554,392 C554,410 496,410 496,392 Z',
+      top: 'url(#pastry-sz)',
+      side: '#5e88b5',
+      text: '#1e3a8a',
+    },
+    {
+      key: '珠海',
+      label: '珠海',
+      lx: 465,
+      ly: 430,
+      d: 'M440,426 C440,411 490,411 490,426 C490,441 440,441 440,426 Z',
+      top: 'url(#pastry-zh)',
+      side: '#d17b5e',
+      text: '#7c2d12',
+    },
+    {
+      key: '汕头',
+      label: '汕头',
+      lx: 556,
+      ly: 358,
+      d: 'M532,354 C532,339 580,339 580,354 C580,369 532,369 532,354 Z',
+      top: 'url(#pastry-st)',
+      side: '#5a9e7c',
+      text: '#064e3b',
+    },
+  ]
 
-const THICKNESS = Array.from({ length: 10 }, (_, i) => 10 - i)
-
-function PatisseriePlatterSvg({ visitedRegions, activeRegion, onSelectEntry }: { visitedRegions: Map<string, string>; activeRegion: string | null; onSelectEntry: (id: string) => void }) {
   return (
     <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="absolute inset-0 h-full w-full overflow-visible">
       <defs>
-        {/* 高定莫兰迪法式甜品奶霜渐变（低饱和度、温润高级） */}
-        <linearGradient id="pat-gz" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#fce4ec" /><stop offset="1" stopColor="#f4b8c8" /></linearGradient>
-        <linearGradient id="pat-fs" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#fef5d4" /><stop offset="1" stopColor="#f2cf8d" /></linearGradient>
-        <linearGradient id="pat-sz" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#e3eef8" /><stop offset="1" stopColor="#b5d0e8" /></linearGradient>
-        <linearGradient id="pat-zh" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#fdece4" /><stop offset="1" stopColor="#f2bfa8" /></linearGradient>
-        <linearGradient id="pat-st" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#e0f2e9" /><stop offset="1" stopColor="#add8c2" /></linearGradient>
-
-        {/* 细腻糖粉与烘焙酥粒纹理 */}
-        <pattern id="sugar-crumb" width="32" height="32" patternUnits="userSpaceOnUse">
-          <circle cx="6" cy="7" r="0.9" fill="#ffffff" opacity="0.75" />
-          <circle cx="24" cy="5" r="0.7" fill="#8b5a2b" opacity="0.22" />
-          <circle cx="16" cy="19" r="1.1" fill="#ffffff" opacity="0.65" />
-          <circle cx="28" cy="25" r="0.8" fill="#8b5a2b" opacity="0.2" />
-          <circle cx="9" cy="27" r="0.7" fill="#ffffff" opacity="0.7" />
-        </pattern>
-
-        {/* 蓬松戚风蛋糕立体高光滤镜 */}
-        <filter id="chiffon-puff" x="-8%" y="-8%" width="116%" height="116%">
-          <feGaussianBlur in="SourceAlpha" stdDeviation="3.8" result="blur" />
-          <feSpecularLighting in="blur" surfaceScale="5" specularConstant="0.85" specularExponent="20" lightingColor="#fffaf2" result="spec">
-            <fePointLight x="360" y="-180" z="400" />
-          </feSpecularLighting>
-          <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
-          <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.52" k4="0" />
+        <linearGradient id="pastry-gz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe4ec" /><stop offset="1" stopColor="#f9a8c4" /></linearGradient>
+        <linearGradient id="pastry-fs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fef6d8" /><stop offset="1" stopColor="#f5c97b" /></linearGradient>
+        <linearGradient id="pastry-sz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e6f2fc" /><stop offset="1" stopColor="#a3c7eb" /></linearGradient>
+        <linearGradient id="pastry-zh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffedd5" /><stop offset="1" stopColor="#f6b692" /></linearGradient>
+        <linearGradient id="pastry-st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e2f7ec" /><stop offset="1" stopColor="#9cd6b8" /></linearGradient>
+        <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="150%">
+          <feDropShadow dx="0" dy="6" stdDeviation="4" floodColor="#6b3a1c" floodOpacity="0.24" />
         </filter>
-
-        <filter id="platter-shadow" x="-15%" y="-15%" width="130%" height="140%">
-          <feDropShadow dx="4" dy="10" stdDeviation="6" floodColor="#6b3a1c" floodOpacity="0.22" />
-        </filter>
-        <filter id="cake-lift" x="-20%" y="-20%" width="140%" height="150%">
-          <feDropShadow dx="7" dy="18" stdDeviation="8" floodColor="#5c2d16" floodOpacity="0.38" />
+        <filter id="lift-shadow" x="-25%" y="-25%" width="150%" height="160%">
+          <feDropShadow dx="0" dy="12" stdDeviation="6" floodColor="#6b3a1c" floodOpacity="0.36" />
         </filter>
       </defs>
 
-      {/* 底层法式蕾丝花边西点垫纸托盘（营造精致甜品台氛围） */}
-      <g pointerEvents="none" opacity="0.85">
-        <ellipse cx="498" cy="382" rx="118" ry="86" fill="#fffaf0" stroke="#e8cda6" strokeWidth="1.5" filter="url(#platter-shadow)" />
-        <ellipse cx="498" cy="382" rx="112" ry="80" fill="none" stroke="#deb887" strokeWidth="1.2" strokeDasharray="2.5 3.5" />
-        <ellipse cx="498" cy="382" rx="106" ry="74" fill="none" stroke="#f3dcc0" strokeWidth="0.8" />
+      {/* 法式高定甜品白瓷圆盘 + 金色雕花内圈 */}
+      <g pointerEvents="none">
+        <ellipse cx="496" cy="386" rx="116" ry="86" fill="#fffdf9" stroke="#ead2af" strokeWidth="2.5" filter="url(#soft-shadow)" />
+        <ellipse cx="496" cy="386" rx="106" ry="77" fill="#fdf6ea" stroke="#e2be8d" strokeWidth="1.2" strokeDasharray="3 3" />
       </g>
 
-      {/* 东澳岛（独立白桃乌龙慕斯小岛 + 奶油海浪糖霜圈） */}
-      <motion.g
-        animate={activeRegion === '珠海' ? { y: -5 } : { y: 0 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-        filter={activeRegion === '珠海' ? 'url(#cake-lift)' : 'url(#platter-shadow)'}
-      >
-        <ellipse cx="486" cy="437" rx="13" ry="7.5" fill="none" stroke="#fff" strokeWidth="1" strokeDasharray="2 2" opacity="0.8" />
-        <ellipse cx="486" cy="437" rx="10" ry="5.5" fill="#a65e46" />
-        <ellipse cx="486" cy="434" rx="10" ry="5.5" fill="#dc8d72" />
-        <ellipse cx="486" cy="432" rx="10" ry="5.5" fill="url(#pat-zh)" stroke="#fff7ed" strokeWidth="1.4" filter="url(#chiffon-puff)" />
-        <text x="486" y="446" textAnchor="middle" fontSize="5.8" fill="#7c2d12" className="font-display">东澳岛</text>
-      </motion.g>
-
-      {/* 南澳岛（独立抹茶生椰千层小岛 + 奶油海浪糖霜圈） */}
-      <motion.g
-        animate={activeRegion === '汕头' ? { y: -5 } : { y: 0 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-        filter={activeRegion === '汕头' ? 'url(#cake-lift)' : 'url(#platter-shadow)'}
-      >
-        <ellipse cx={718 + ST_SHIFT_X} cy={358 + ST_SHIFT_Y + 3} rx="14" ry="8" fill="none" stroke="#fff" strokeWidth="1" strokeDasharray="2 2" opacity="0.8" />
-        <ellipse cx={718 + ST_SHIFT_X} cy={358 + ST_SHIFT_Y + 5} rx="11" ry="6" fill="#4a7c64" />
-        <ellipse cx={718 + ST_SHIFT_X} cy={358 + ST_SHIFT_Y + 2} rx="11" ry="6" fill="#7cb598" />
-        <ellipse cx={718 + ST_SHIFT_X} cy={358 + ST_SHIFT_Y} rx="11" ry="6" fill="url(#pat-st)" stroke="#f0fdf4" strokeWidth="1.4" filter="url(#chiffon-puff)" />
-        <text x={718 + ST_SHIFT_X} y={358 + ST_SHIFT_Y + 14.5} textAnchor="middle" fontSize="5.8" fill="#064e3b" className="font-display">南澳岛</text>
-      </motion.g>
-
-      {/* 五座城市高定厚切法式甜品拼盘（10层饼干侧边 + 蓬松戚风高光 + 奶油挤花糖霜边） */}
-      {MAP_REGIONS.map((region) => {
-        const entryId = visitedRegions.get(region.name)
-        const isActive = region.name === activeRegion
-        const st = getPatisserieStyle(region.name)
+      {/* 五块圆润饱满的手绘法式甜品（心形草莓马卡龙、双皮奶布丁、蓝莓芝士挞、白桃慕斯、抹茶千层） */}
+      {pastries.map((item) => {
+        const entryId = visitedRegions.get(item.key)
+        const isActive = activeRegion === item.key
         return (
           <motion.g
-            key={region.name}
-            animate={isActive ? { y: -6.5, scale: 1.018 } : { y: 0, scale: 1 }}
+            key={item.key}
+            animate={isActive ? { y: -6, scale: 1.04 } : { y: 0, scale: 1 }}
             transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-            filter={isActive ? 'url(#cake-lift)' : 'url(#platter-shadow)'}
+            filter={isActive ? 'url(#lift-shadow)' : 'url(#soft-shadow)'}
+            className={cn(entryId && 'cursor-pointer')}
+            onClick={entryId ? () => onSelectEntry(entryId) : undefined}
           >
-            <g transform={st.shift}>
-              {THICKNESS.map((offset) => (
-                <path
-                  key={offset}
-                  d={region.d}
-                  transform={`translate(0 ${offset})`}
-                  fill={offset > 6 ? st.sideDark : st.sideLight}
-                  stroke={offset > 6 ? st.sideDark : st.sideLight}
-                  strokeWidth="2.4"
-                  strokeLinejoin="round"
-                />
-              ))}
-              <g filter="url(#chiffon-puff)">
-                <path
-                  d={region.d}
-                  fill={st.top}
-                  stroke={st.icing}
-                  strokeWidth="2.4"
-                  strokeLinejoin="round"
-                  className={cn(entryId && 'cursor-pointer')}
-                  onClick={entryId ? () => onSelectEntry(entryId) : undefined}
-                />
-                <path d={region.d} fill="url(#sugar-crumb)" pointerEvents="none" />
-                {/* 边缘细腻奶油糖霜挤花虚线装饰 */}
-                <path
-                  d={region.d}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth="0.9"
-                  strokeDasharray="1.8 2.6"
-                  opacity="0.85"
-                  pointerEvents="none"
-                />
-              </g>
-            </g>
+            {/* 厚实马卡龙饼干底边 */}
+            <path d={item.d} transform="translate(0 6)" fill={item.side} />
+            <path d={item.d} transform="translate(0 3)" fill="#fff8f0" />
+            {/* 蓬松糖霜顶层 */}
+            <path d={item.d} fill={item.top} stroke="#ffffff" strokeWidth="2" />
+            {/* 奶油挤花内圈 */}
+            <path d={item.d} fill="none" stroke="#ffffff" strokeWidth="0.9" strokeDasharray="1.8 2.5" opacity="0.9" />
+            <text x={item.lx} y={item.ly} textAnchor="middle" fontSize="6.8" fill={item.text} className="font-display">
+              {item.label}
+            </text>
           </motion.g>
         )
       })}
 
-      {/* 城市名称标注（优雅小巧，精准居中） */}
-      <g pointerEvents="none" className="font-display" opacity="0.85">
-        <text x="477" y="334" textAnchor="middle" fontSize="7.2" fill="#881337">广州</text>
-        <text x="437" y="366" textAnchor="middle" fontSize="7.2" fill="#78350f">佛山顺德</text>
-        <text x="524" y="388" textAnchor="middle" fontSize="7.2" fill="#1e3a8a">深圳</text>
-        <text x="454" y="418" textAnchor="middle" fontSize="7.2" fill="#7c2d12">珠海</text>
-        <text x={693 + ST_SHIFT_X} y={356 + ST_SHIFT_Y} textAnchor="middle" fontSize="7.2" fill="#064e3b">汕头</text>
-      </g>
+      {/* 东澳岛（圆润白桃珍珠小马卡龙） */}
+      <motion.g
+        animate={activeRegion === '珠海' ? { y: -5, scale: 1.05 } : { y: 0, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+        filter={activeRegion === '珠海' ? 'url(#lift-shadow)' : 'url(#soft-shadow)'}
+      >
+        <ellipse cx="496" cy="446" rx="13" ry="7.5" fill="#d17b5e" />
+        <ellipse cx="496" cy="444" rx="13" ry="7.5" fill="#fff8f0" />
+        <ellipse cx="496" cy="442" rx="13" ry="7.5" fill="url(#pastry-zh)" stroke="#fff" strokeWidth="1.5" />
+        <text x="496" y="444.5" textAnchor="middle" fontSize="5.2" fill="#7c2d12" className="font-display">东澳岛</text>
+      </motion.g>
+
+      {/* 南澳岛（圆润抹茶海盐小马卡龙） */}
+      <motion.g
+        animate={activeRegion === '汕头' ? { y: -5, scale: 1.05 } : { y: 0, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+        filter={activeRegion === '汕头' ? 'url(#lift-shadow)' : 'url(#soft-shadow)'}
+      >
+        <ellipse cx="584" cy="376" rx="13" ry="7.5" fill="#5a9e7c" />
+        <ellipse cx="584" cy="374" rx="13" ry="7.5" fill="#fff8f0" />
+        <ellipse cx="584" cy="372" rx="13" ry="7.5" fill="url(#pastry-st)" stroke="#fff" strokeWidth="1.5" />
+        <text x="584" y="374.5" textAnchor="middle" fontSize="5.2" fill="#064e3b" className="font-display">南澳岛</text>
+      </motion.g>
     </svg>
   )
 }
