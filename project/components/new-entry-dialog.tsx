@@ -7,7 +7,7 @@ import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getPlace, type DiaryEntry, 
 import { cn } from '@/lib/utils'
 
 type NewEntryDialogProps = { open: boolean; defaultDate: string; entries: DiaryEntry[]; onClose: () => void; onSave: (entry: DiaryEntry) => void }
-type AmapPoi = { id: string; name: string; address: string; cityname: string; adname: string; location: string }
+type AmapTip = { id: string; name: string; district: string; address: string; location: string }
 
 const AMAP_KEY = 'e01e16638bcc48677d5da185a5069086'
 const HOME_STORAGE_KEY = 'couple-diary-home-coords'
@@ -18,32 +18,23 @@ function gpsToCookieCoords(lng: number, lat: number) {
   return { x: Math.max(60, Math.min(MAP_WIDTH - 60, x)), y: Math.max(50, Math.min(MAP_HEIGHT - 50, y)) }
 }
 
-// 通过 JSONP 跨域调用高德地点搜索，100% 绕过 HTTPS 浏览器跨域限制
-function searchAmapJsonp(keywords: string): Promise<{ status: string; info?: string; pois?: AmapPoi[] }> {
+// 高德输入联想接口（支持住宅小区、街道、商场分店，返回最多 10 条带详细地址的候选项）
+function fetchAmapTips(keywords: string): Promise<{ status: string; info?: string; tips?: AmapTip[] }> {
   return new Promise((resolve, reject) => {
-    const cbName = `__amap_cb_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+    const cbName = `__amap_tip_${Date.now()}_${Math.floor(Math.random() * 1000)}`
     const script = document.createElement('script')
-    const timer = window.setTimeout(() => {
-      cleanup()
-      reject(new Error('请求超时'))
-    }, 8000)
-
+    const timer = window.setTimeout(() => { cleanup(); reject(new Error('timeout')) }, 8000)
     const cleanup = () => {
       window.clearTimeout(timer)
       delete (window as unknown as Record<string, unknown>)[cbName]
       script.remove()
     }
-
-    ;(window as unknown as Record<string, unknown>)[cbName] = (data: { status: string; info?: string; pois?: AmapPoi[] }) => {
+    ;(window as unknown as Record<string, unknown>)[cbName] = (data: { status: string; info?: string; tips?: AmapTip[] }) => {
       cleanup()
       resolve(data)
     }
-
-    script.src = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(keywords)}&offset=6&extensions=base&callback=${cbName}`
-    script.onerror = () => {
-      cleanup()
-      reject(new Error('脚本加载失败'))
-    }
+    script.src = `https://amap.com{AMAP_KEY}&keywords=${encodeURIComponent(keywords)}&datatype=all&callback=${cbName}`
+    script.onerror = () => { cleanup(); reject(new Error('error')) }
     document.body.appendChild(script)
   })
 }
@@ -72,7 +63,8 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
   const [coords, setCoords] = useState(() => ({ x: getPlace('广州').x, y: getPlace('广州').y }))
   const [hint, setHint] = useState<string | null>(null)
   const [searching, setSearching] = useState(false)
-  const [pois, setPois] = useState<AmapPoi[]>([])
+  const [tips, setTips] = useState<AmapTip[]>([])
+  const [selectedDone, setSelectedDone] = useState(false)
   const [photos, setPhotos] = useState<Photo[]>([])
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -83,10 +75,43 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // 输入关键字停顿 0.35 秒后，自动弹出下方候选地址列表
+  useEffect(() => {
+    const raw = spot.trim()
+    if (!raw || selectedDone) {
+      setTips([])
+      return
+    }
+    const timer = window.setTimeout(() => {
+      void runSearch(raw)
+    }, 350)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot, selectedDone])
+
+  const runSearch = async (raw: string) => {
+    setSearching(true)
+    try {
+      const data = await fetchAmapTips(raw)
+      if (data.status === '1' && Array.isArray(data.tips)) {
+        const valid = data.tips.filter((t) => typeof t.location === 'string' && t.location.includes(','))
+        setTips(valid)
+        if (valid.length > 0) setHint(`找到 ${valid.length} 个地点，请从下方选择具体分店或小区：`)
+        else setHint('未找到匹配坐标，可换个关键词（如加上区名）或直接点击下方地图标点')
+      } else {
+        setHint(`高德提示：${data.info || '查询异常'}`)
+      }
+    } catch {
+      setHint('网络请求超时，可直接点击下方地图手动标点')
+    } finally {
+      setSearching(false)
+    }
+  }
+
   const toggleHomeMode = (nextHome: boolean) => {
     setIsHome(nextHome)
     setError(null)
-    setPois([])
+    setTips([])
     if (nextHome) {
       setPlace('广州')
       try {
@@ -94,51 +119,31 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         if (saved) {
           const parsed = JSON.parse(saved)
           setCoords({ x: parsed.x, y: parsed.y })
-          setHint('已回到「温暖小家」坐标！若需微调，可直接搜索小区或点击下方地图')
+          setHint('已回到「温暖小家」坐标！若需定位到具体小区，请在上方输入小区名选择')
           return
         }
       } catch {}
       setCoords({ x: 468, y: 353 })
-      setHint('可输入小区名字搜索定位，或直接点击下方地图确定「我们的家」')
+      setHint('请在上方输入你们的小区名字，从下拉列表选择即可精准定在家里！')
     } else {
       setHint(null)
     }
   }
 
-  const onSearchAmap = async () => {
-    const raw = spot.trim()
-    if (!raw) return setHint('请先输入店铺、街道、商场或景点名称')
-    setSearching(true)
-    setPois([])
-    try {
-      const data = await searchAmapJsonp(raw)
-      if (data.status === '1' && Array.isArray(data.pois) && data.pois.length > 0) {
-        setPois(data.pois)
-        setHint(`高德为你找到 ${data.pois.length} 个真实地点，点击下方列表即可精准落点：`)
-      } else if (data.status !== '1') {
-        setHint(`高德提示：${data.info || '密钥权限异常'}，可直接点击下方地图标点`)
-      } else {
-        setHint('未找到匹配地点，可换个关键词再搜，或直接点击下方地图标点')
-      }
-    } catch {
-      setHint('高德连接超时，可直接点击下方地图标点')
-    } finally {
-      setSearching(false)
-    }
-  }
-
-  const applyPoi = (poi: AmapPoi) => {
-    const [lngStr, latStr] = (poi.location || '').split(',')
+  const applyTip = (tip: AmapTip) => {
+    const [lngStr, latStr] = (tip.location || '').split(',')
     const lng = Number(lngStr)
     const lat = Number(latStr)
     if (!Number.isNaN(lng) && !Number.isNaN(lat)) {
       const mapped = gpsToCookieCoords(lng, lat)
-      const cleanCity = (poi.cityname || '广州').replace('市', '')
-      setPlace(isHome ? '广州' : cleanCity)
+      const cityMatch = tip.district.match(/([^省]+市)/)?.[1]?.replace('市', '') || '广州'
+      setPlace(isHome ? '广州' : cityMatch)
       setCoords(mapped)
-      setSpot(poi.name)
-      setPois([])
-      setHint(`已精准定位到「${poi.cityname}${poi.adname} · ${poi.name}」`)
+      setSpot(tip.name)
+      setSelectedDone(true)
+      setTips([])
+      const addrStr = typeof tip.address === 'string' ? tip.address : ''
+      setHint(`已精准选定：「${tip.name}」（${tip.district}${addrStr ? ' · ' + addrStr : ''}）`)
       if (isHome) {
         try { localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(mapped)) } catch {}
       }
@@ -154,7 +159,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (!date) return setError('请选择日期')
-    if (!isHome && !spot.trim()) return setError('请填写并搜索地点名称，或点击上方「🏠 回家」按钮')
+    if (!isHome && !spot.trim()) return setError('请输入并选择地点名称，或点击上方「🏠 回家」按钮')
     if (!note.trim()) return setError('写一句今天的小心得吧')
     if (isHome) {
       try { localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(coords)) } catch {}
@@ -191,7 +196,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
       <header className="flex items-center gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <span className="cookie flex size-10 items-center justify-center rounded-full text-choco"><ImagePlus className="size-5" /></span>
-        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">自由搜索任意城市地点，选完自动精准定位</p></div>
+        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">输入关键字自动弹出详细地址选项（支持小区/分店）</p></div>
         <button type="button" onClick={onClose} aria-label="关闭" className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco"><X className="size-4" /></button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -201,25 +206,25 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
         </div>
         <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">日期</span><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} /></label>
         <div className="space-y-1.5">
-          <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（或直接点地图定在家里）' : '高德地点搜索（支持任意城市 / 店铺 / 景点）'}</span>
+          <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（输入关键字从下方列表选小区）' : '地点关键字搜索（支持分店区分 / 小区 / 街道）'}</span>
           <div className="flex gap-2">
-            <input value={spot} onChange={(e) => setSpot(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void onSearchAmap() } }} placeholder={isHome ? '输入小区名搜索定位，或留空默认温暖小家' : '输入任何地点，如：佛山山姆、东山口、南澳岛'} className={inputClass} />
-            <button type="button" disabled={searching} onClick={() => void onSearchAmap()} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
+            <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder={isHome ? '如：悠享居、保利天悦' : '如：佛山山姆、东山口、南澳岛'} className={inputClass} />
+            <button type="button" disabled={searching} onClick={() => { if (spot.trim()) void runSearch(spot.trim()) }} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
               {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
-              <span>{searching ? '搜索中' : '高德搜索'}</span>
+              <span>{searching ? '搜索中' : '搜索'}</span>
             </button>
           </div>
         </div>
         {hint && <p className="text-xs font-medium text-berry">{hint}</p>}
-        {pois.length > 0 && (
-          <ul className="divide-y divide-[#ecd2ad] overflow-hidden rounded-2xl border-2 border-[#e8cda6] bg-white shadow-sm">
-            {pois.map((poi) => (
-              <li key={poi.id}>
-                <button type="button" onClick={() => applyPoi(poi)} className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-[#fdf3e2]">
+        {tips.length > 0 && (
+          <ul className="max-h-52 divide-y divide-[#ecd2ad] overflow-y-auto rounded-2xl border-2 border-[#e8cda6] bg-white shadow-md">
+            {tips.map((tip, i) => (
+              <li key={`${tip.id}-${i}`}>
+                <button type="button" onClick={() => applyTip(tip)} className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-[#fdf3e2]">
                   <MapPin className="mt-0.5 size-4 shrink-0 text-berry" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-display text-sm text-choco">{poi.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{poi.cityname}{poi.adname} · {typeof poi.address === 'string' ? poi.address : ''}</p>
+                    <p className="truncate font-display text-sm text-choco">{tip.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">{tip.district}{typeof tip.address === 'string' && tip.address ? ` · ${tip.address}` : ''}</p>
                   </div>
                 </button>
               </li>
