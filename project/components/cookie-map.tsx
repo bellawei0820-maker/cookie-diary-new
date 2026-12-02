@@ -167,3 +167,20 @@ function RealPatisseriePlatter({ visitedRegions, activeRegion, onSelectEntry }: 
         <circle cx="521" cy="391" r="3.5" fill="#2563eb" /><circle cx="528" cy="390.5" r="3.5" fill="#1d4ed8" /><circle cx="524.5" cy="394" r="3.5" fill="#3b82f6" /><path d="M531,388 Q536,385 535,390 Z" fill="#16a34a" />
         <rect x="512" y="407" width="26" height="10" rx="5" fill="#fff" opacity="0.92" /><text x="525" y="414.5" textAnchor="middle" fontSize="6.2" fill="#1e3a8a" className="font-display">深圳</text>
       </motion.g>
+      <motion.g animate={activeRegion === '珠海' ? { y: -6, scale: 1.05 } : { y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} filter={activeRegion === '珠海' ? 'url(#dessert-lift)' : 'url(#dessert-shadow)'} className={cn(visitedRegions.get('珠海') && 'cursor-pointer')} onClick={visitedRegions.get('珠海') ? () => onSelectEntry(visitedRegions.get('珠海')!) : undefined}>
+        <path d="M447,428 L451,442 Q462,445 473,442 L477,428 Z" fill="#fb7185" stroke="#e11d48" strokeWidth="0.9" /><ellipse cx="462" cy="427" rx="16" ry="7" fill="url(#peach-cream)" /><ellipse cx="462" cy="422" rx="12" ry="5.5" fill="#fff1f2" /><ellipse cx="462" cy="418" rx="7" ry="4" fill="url(#peach-cream)" /><circle cx="462" cy="415" r="2.5" fill="#fb923c" />
+        <rect x="449" y="445" width="26" height="10" rx="5" fill="#fff" opacity="0.92" /><text x="462" y="452.5" textAnchor="middle" fontSize="6.2" fill="#be123c" className="font-display">珠海</text>
+      </motion.g>
+      <motion.g animate={activeRegion === '珠海' ? { y: -5, scale: 1.05 } : { y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} filter={activeRegion === '珠海' ? 'url(#dessert-lift)' : 'url(#dessert-shadow)'}>
+        <ellipse cx="498" cy="446" rx="11" ry="4.5" fill="#fda4af" /><ellipse cx="498" cy="444" rx="11.5" ry="3.5" fill="#fff" /><ellipse cx="498" cy="441.5" rx="11" ry="4.5" fill="#fecdd3" stroke="#fb7185" strokeWidth="0.8" /><text x="498" y="456" textAnchor="middle" fontSize="5.5" fill="#9a3412" className="font-display">东澳岛</text>
+      </motion.g>
+      <motion.g animate={activeRegion === '汕头' ? { y: -6, scale: 1.05 } : { y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} filter={activeRegion === '汕头' ? 'url(#dessert-lift)' : 'url(#dessert-shadow)'} className={cn(visitedRegions.get('汕头') && 'cursor-pointer')} onClick={visitedRegions.get('汕头') ? () => onSelectEntry(visitedRegions.get('汕头')!) : undefined}>
+        <path d="M540,348 L566,348 A11,11 0 0 1 566,368 L540,368 Z" fill="url(#matcha-cake)" stroke="#15803d" strokeWidth="0.9" /><circle cx="540" cy="358" r="10" fill="#dcfce7" stroke="#16a34a" strokeWidth="1.2" /><path d="M540,358 m-6,0 a6,6 0 1,0 12,0 a4.5,4.5 0 1,0 -9,0 a2.5,2.5 0 1,0 5,0" fill="none" stroke="#16a34a" strokeWidth="1.3" strokeLinecap="round" /><circle cx="554" cy="347" r="4" fill="#fff" /><circle cx="554" cy="345" r="1.4" fill="#ef4444" />
+        <rect x="541" y="370" width="26" height="10" rx="5" fill="#fff" opacity="0.92" /><text x="554" y="377.5" textAnchor="middle" fontSize="6.2" fill="#065f46" className="font-display">汕头</text>
+      </motion.g>
+      <motion.g animate={activeRegion === '汕头' ? { y: -5, scale: 1.05 } : { y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }} filter={activeRegion === '汕头' ? 'url(#dessert-lift)' : 'url(#dessert-shadow)'}>
+        <ellipse cx="586" cy="376" rx="11" ry="4.5" fill="#4ade80" /><ellipse cx="586" cy="374" rx="11.5" ry="3.5" fill="#fff" /><ellipse cx="586" cy="371.5" rx="11" ry="4.5" fill="#bbf7d0" stroke="#22c55e" strokeWidth="0.8" /><text x="586" y="386" textAnchor="middle" fontSize="5.5" fill="#065f46" className="font-display">南澳岛</text>
+      </motion.g>
+    </svg>
+  )
+}
