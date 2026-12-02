@@ -9,7 +9,8 @@ import { cn } from '@/lib/utils'
 type NewEntryDialogProps = { open: boolean; defaultDate: string; entries: DiaryEntry[]; onClose: () => void; onSave: (entry: DiaryEntry) => void }
 type AmapTip = { id: string; name: string; district: string; address: string; location: string }
 
-const HOME_STORAGE_KEY = 'couple-diary-home-coords'
+const DEFAULT_HOME_SPOT = '悠享居'
+const DEFAULT_HOME_COORDS = { x: 465, y: 347 }
 
 function gpsToCookieCoords(lng: number, lat: number) {
   const x = Math.round(466 + (lng - 113.2644) * 86)
@@ -55,13 +56,13 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
 
   useEffect(() => {
     const raw = spot.trim()
-    if (!raw || selectedDone) {
+    if (isHome || !raw || selectedDone) {
       setTips([])
       return
     }
     const timer = window.setTimeout(() => { void runSearch(raw) }, 350)
     return () => window.clearTimeout(timer)
-  }, [spot, selectedDone])
+  }, [spot, selectedDone, isHome])
 
   const runSearch = async (raw: string) => {
     setSearching(true)
@@ -89,18 +90,13 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     setTips([])
     if (nextHome) {
       setPlace('广州')
-      try {
-        const saved = localStorage.getItem(HOME_STORAGE_KEY)
-        if (saved) {
-          const parsed = JSON.parse(saved)
-          setCoords({ x: parsed.x, y: parsed.y })
-          setHint('已回到「温暖小家」坐标！若需定位到具体小区，请在上方输入小区名选择')
-          return
-        }
-      } catch {}
-      setCoords({ x: 468, y: 353 })
-      setHint('请在上方输入你们的小区名字，从下拉列表选择即可精准定在家里！')
+      setSpot(DEFAULT_HOME_SPOT)
+      setCoords(DEFAULT_HOME_COORDS)
+      setSelectedDone(true)
+      setHint('已自动定位到广州市白云区「悠享居」，直接写心得传照片即可！')
     } else {
+      setSpot('')
+      setSelectedDone(false)
       setHint(null)
     }
   }
@@ -112,16 +108,13 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     if (!Number.isNaN(lng) && !Number.isNaN(lat)) {
       const mapped = gpsToCookieCoords(lng, lat)
       const cityMatch = tip.district.match(/([^省]+市)/)?.[1]?.replace('市', '') || '广州'
-      setPlace(isHome ? '广州' : cityMatch)
+      setPlace(cityMatch)
       setCoords(mapped)
       setSpot(tip.name)
       setSelectedDone(true)
       setTips([])
       const addrStr = typeof tip.address === 'string' ? tip.address : ''
       setHint(`已精准选定：「${tip.name}」（${tip.district}${addrStr ? ' · ' + addrStr : ''}）`)
-      if (isHome) {
-        try { localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(mapped)) } catch {}
-      }
     }
   }
 
@@ -136,17 +129,14 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     if (!date) return setError('请选择日期')
     if (!isHome && !spot.trim()) return setError('请输入并选择地点名称，或点击上方「🏠 回家」按钮')
     if (!note.trim()) return setError('写一句今天的小心得吧')
-    if (isHome) {
-      try { localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(coords)) } catch {}
-    }
     onSave({
       id: `entry-${Date.now()}`,
       date,
-      place,
-      spot: isHome ? (spot.trim() || '温暖小家') : spot.trim(),
+      place: isHome ? '广州' : place,
+      spot: isHome ? (spot.trim() || DEFAULT_HOME_SPOT) : spot.trim(),
       isHome,
-      x: Math.round(coords.x),
-      y: Math.round(coords.y),
+      x: isHome ? DEFAULT_HOME_COORDS.x : Math.round(coords.x),
+      y: isHome ? DEFAULT_HOME_COORDS.y : Math.round(coords.y),
       foods: photos.filter((p) => p.src),
       fun: [],
       note: note.trim(),
@@ -156,13 +146,10 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
   const vbX = Math.max(0, Math.min(MAP_WIDTH - 240, coords.x - 120))
   const vbY = Math.max(0, Math.min(MAP_HEIGHT - 150, coords.y - 75))
   const handlePick = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (isHome) return
     const rect = svgRef.current?.getBoundingClientRect()
     if (!rect) return
-    const next = { x: vbX + ((e.clientX - rect.left) / rect.width) * 240, y: vbY + ((e.clientY - rect.top) / rect.height) * 150 }
-    setCoords(next)
-    if (isHome) {
-      try { localStorage.setItem(HOME_STORAGE_KEY, JSON.stringify(next)) } catch {}
-    }
+    setCoords({ x: vbX + ((e.clientX - rect.left) / rect.width) * 240, y: vbY + ((e.clientY - rect.top) / rect.height) * 150 })
   }
 
   const inputClass = 'w-full rounded-2xl border-2 border-[#e8cda6] bg-white/80 px-3.5 py-2.5 text-[15px] text-choco shadow-[inset_0_2px_3px_rgba(180,120,60,0.12)] outline-none transition placeholder:text-[#c9a77d] focus:border-berry focus:ring-4 focus:ring-berry/20'
@@ -171,51 +158,65 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
       <header className="flex items-center gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <span className="cookie flex size-10 items-center justify-center rounded-full text-choco"><ImagePlus className="size-5" /></span>
-        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">输入关键字自动弹出详细地址选项（支持小区/分店）</p></div>
+        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">出门支持高德精准搜索，回家自动锁定「悠享居」</p></div>
         <button type="button" onClick={onClose} aria-label="关闭" className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco"><X className="size-4" /></button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#fdf3e2] p-1.5">
           <button type="button" onClick={() => toggleHomeMode(false)} className={cn('rounded-xl py-2 font-display text-sm transition', !isHome ? 'strawberry-icing text-white shadow-sm' : 'text-choco hover:bg-white/60')}>🎡 出门逛街 / 游玩</button>
-          <button type="button" onClick={() => toggleHomeMode(true)} className={cn('flex items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm transition', isHome ? 'bg-orange-500 text-white shadow-sm' : 'text-choco hover:bg-white/60')}><Home className="size-4" /><span>🏠 回家 / 宅家约会</span></button>
+          <button type="button" onClick={() => toggleHomeMode(true)} className={cn('flex items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm transition', isHome ? 'bg-orange-500 text-white shadow-sm' : 'text-choco hover:bg-white/60')}><Home className="size-4" /><span>🏠 回家 · 悠享居</span></button>
         </div>
         <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">日期</span><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} /></label>
-        <div className="space-y-1.5">
-          <span className="font-display text-sm text-caramel">{isHome ? '搜索小区定位（输入关键字从下方列表选小区）' : '地点关键字搜索（支持分店区分 / 小区 / 街道）'}</span>
-          <div className="flex gap-2">
-            <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder={isHome ? '如：悠享居、保利天悦' : '如：白云万象汇、佛山山姆'} className={inputClass} />
-            <button type="button" disabled={searching} onClick={() => { if (spot.trim()) void runSearch(spot.trim()) }} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
-              {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
-              <span>{searching ? '搜索中' : '搜索'}</span>
-            </button>
+
+        {isHome ? (
+          <div className="space-y-1.5 rounded-2xl border-2 border-orange-200 bg-orange-50/70 p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-display text-sm text-orange-700"><Home className="size-4" />已自动定位：广州市白云区 · 悠享居</span>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs text-orange-600 shadow-xs">免搜索直达</span>
+            </div>
+            <input value={spot} onChange={(e) => setSpot(e.target.value)} placeholder="悠享居（可补充小标题，如：悠享居 · 一起煮火锅）" className={inputClass} />
           </div>
-        </div>
-        {hint && <p className="text-xs font-medium text-berry">{hint}</p>}
-        {tips.length > 0 && (
-          <ul className="max-h-52 divide-y divide-[#ecd2ad] overflow-y-auto rounded-2xl border-2 border-[#e8cda6] bg-white shadow-md">
-            {tips.map((tip, i) => (
-              <li key={`${tip.id}-${i}`}>
-                <button type="button" onClick={() => applyTip(tip)} className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-[#fdf3e2]">
-                  <MapPin className="mt-0.5 size-4 shrink-0 text-berry" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-display text-sm text-choco">{tip.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{tip.district}{typeof tip.address === 'string' && tip.address ? ` · ${tip.address}` : ''}</p>
-                  </div>
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <span className="font-display text-sm text-caramel">地点关键字搜索（支持分店区分 / 小区 / 街道）</span>
+              <div className="flex gap-2">
+                <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder="如：白云万象汇、佛山山姆" className={inputClass} />
+                <button type="button" disabled={searching} onClick={() => { if (spot.trim()) void runSearch(spot.trim()) }} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
+                  {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
+                  <span>{searching ? '搜索中' : '搜索'}</span>
                 </button>
-              </li>
-            ))}
-          </ul>
+              </div>
+            </div>
+            {hint && <p className="text-xs font-medium text-berry">{hint}</p>}
+            {tips.length > 0 && (
+              <ul className="max-h-52 divide-y divide-[#ecd2ad] overflow-y-auto rounded-2xl border-2 border-[#e8cda6] bg-white shadow-md">
+                {tips.map((tip, i) => (
+                  <li key={`${tip.id}-${i}`}>
+                    <button type="button" onClick={() => applyTip(tip)} className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition hover:bg-[#fdf3e2]">
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-berry" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-display text-sm text-choco">{tip.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{tip.district}{typeof tip.address === 'string' && tip.address ? ` · ${tip.address}` : ''}</p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="space-y-1.5 rounded-2xl border-2 border-[#e8cda6] bg-[#fdf3e2] p-3">
+              <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-display text-caramel"><Crosshair className="size-3.5 text-berry" />当前方位「{place}」（点击地图可微调）</span><span className="text-muted-foreground">({Math.round(coords.x)}, {Math.round(coords.y)})</span></div>
+              <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
+                <svg ref={svgRef} viewBox={`${vbX} ${vbY} 240 150`} preserveAspectRatio="none" onPointerDown={handlePick} className="h-full w-full cursor-crosshair touch-none">
+                  {MAP_REGIONS.map((r) => (<path key={r.name} d={r.d} fill={place.startsWith(r.name) ? '#f08aa0' : '#efc283'} stroke="#fff3dd" strokeWidth="1.5" />))}
+                  {PLACES.map((p) => (<text key={p.name} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize="9" fill="#8a5432" opacity="0.6" pointerEvents="none">{p.name}</text>))}
+                  <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none"><circle r="8" fill="#e85874" opacity="0.28" /><circle r="4" fill="#e85874" stroke="#ffffff" strokeWidth="1.5" /></g>
+                </svg>
+              </div>
+            </div>
+          </>
         )}
-        <div className="space-y-1.5 rounded-2xl border-2 border-[#e8cda6] bg-[#fdf3e2] p-3">
-          <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-display text-caramel"><Crosshair className="size-3.5 text-berry" />{isHome ? '已锁定「温暖小家」方位（可点击微调）' : `当前方位「${place}」（点击地图可微调）`}</span><span className="text-muted-foreground">({Math.round(coords.x)}, {Math.round(coords.y)})</span></div>
-          <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
-            <svg ref={svgRef} viewBox={`${vbX} ${vbY} 240 150`} preserveAspectRatio="none" onPointerDown={handlePick} className="h-full w-full cursor-crosshair touch-none">
-              {MAP_REGIONS.map((r) => (<path key={r.name} d={r.d} fill={place.startsWith(r.name) ? '#f08aa0' : '#efc283'} stroke="#fff3dd" strokeWidth="1.5" />))}
-              {PLACES.map((p) => (<text key={p.name} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize="9" fill="#8a5432" opacity="0.6" pointerEvents="none">{p.name}</text>))}
-              <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none"><circle r="8" fill="#e85874" opacity="0.28" /><circle r="4" fill="#e85874" stroke="#ffffff" strokeWidth="1.5" /></g>
-            </svg>
-          </div>
-        </div>
+
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-display text-sm text-caramel">📸 约会照片（选填，支持一次多选云端保存）</span>
@@ -251,8 +252,3 @@ async function compressImage(file: File, maxSize = 1000): Promise<string> {
     const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode()
     const ratio = Math.min(1, maxSize / Math.max(img.width, img.height))
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
-    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.78)
-  } finally { URL.revokeObjectURL(url) }
-}
