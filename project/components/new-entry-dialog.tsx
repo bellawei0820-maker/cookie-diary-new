@@ -93,7 +93,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
       setSpot(DEFAULT_HOME_SPOT)
       setCoords(DEFAULT_HOME_COORDS)
       setSelectedDone(true)
-      setHint('已自动定位到广州市白云区「悠享居」，直接写心得传照片即可！')
+      setHint('已自动定位到广州市白云区「悠享居」，直接传照片或写句随手记即可！')
     } else {
       setSpot('')
       setSelectedDone(false)
@@ -128,7 +128,8 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     e.preventDefault()
     if (!date) return setError('请选择日期')
     if (!isHome && !spot.trim()) return setError('请输入并选择地点名称，或点击上方「🏠 回家」按钮')
-    if (!note.trim()) return setError('写一句今天的小心得吧')
+    const validPhotos = photos.filter((p) => p.src)
+    if (!note.trim() && validPhotos.length === 0) return setError('传张照片，或者写句随手记吧')
     onSave({
       id: `entry-${Date.now()}`,
       date,
@@ -137,7 +138,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
       isHome,
       x: isHome ? DEFAULT_HOME_COORDS.x : Math.round(coords.x),
       y: isHome ? DEFAULT_HOME_COORDS.y : Math.round(coords.y),
-      foods: photos.filter((p) => p.src),
+      foods: validPhotos,
       fun: [],
       note: note.trim(),
     })
@@ -158,7 +159,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
       <header className="flex items-center gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <span className="cookie flex size-10 items-center justify-center rounded-full text-choco"><ImagePlus className="size-5" /></span>
-        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新约会</h2><p className="text-xs text-muted-foreground">出门支持高德精准搜索，回家自动锁定「悠享居」</p></div>
+        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新足迹</h2><p className="text-xs text-muted-foreground">可只传照片不写字，也可写句随手记</p></div>
         <button type="button" onClick={onClose} aria-label="关闭" className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco"><X className="size-4" /></button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -219,7 +220,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-display text-sm text-caramel">📸 约会照片（选填，支持一次多选云端保存）</span>
+            <span className="font-display text-sm text-caramel">📸 照片相册（支持一次多选，不写字也能直接保存）</span>
             <label htmlFor={`${formId}-multi`} className="cookie cookie-press inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-display text-choco"><Upload className="size-3.5 text-berry" /><span>批量选照片 ({photos.length})</span></label>
             <input id={`${formId}-multi`} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => handleBatchUpload(e.target.files)} />
           </div>
@@ -235,7 +236,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
             </div>
           )}
         </div>
-        <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">约会心得</span><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="今天最开心的一件小事是……" className={cn(inputClass, 'resize-none')} /></label>
+        <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">随手记（选填）</span><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="不想写字可留空，想记点什么都行……" className={cn(inputClass, 'resize-none')} /></label>
         {error && <p role="alert" className="rounded-2xl bg-[#fde4e0] px-3 py-2 text-sm text-destructive">{error}</p>}
       </div>
       <footer className="flex gap-3 border-t-2 border-dashed border-[#ecd2ad] px-5 py-4">
@@ -251,9 +252,3 @@ async function compressImage(file: File, maxSize = 1000): Promise<string> {
   try {
     const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode()
     const ratio = Math.min(1, maxSize / Math.max(img.width, img.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(img.width * ratio); canvas.height = Math.round(img.height * ratio)
-    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.78)
-  } finally { URL.revokeObjectURL(url) }
-}
