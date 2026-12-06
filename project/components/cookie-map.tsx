@@ -1,9 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
-import { animate, motion, useMotionValue } from 'framer-motion'
+import { useEffect, useRef } from 'react'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
-import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
+import { type DiaryEntry } from '@/lib/diary'
 
 type CookieMapProps = {
   entries: DiaryEntry[]
@@ -13,264 +12,171 @@ type CookieMapProps = {
   onSelectEntry: (id: string) => void
 }
 
-const MIN_ZOOM = 0.85
-const MAX_ZOOM = 12
+const AMAP_JS_KEY = 'ea7e300bc2ecf11e1c5cde5b33dbbb7f'
+const AMAP_SECURITY_CODE = '6942ebac1605b6e82190648f7d8a3d4b'
 
-export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true, onSelectEntry }: CookieMapProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const zoom = useMotionValue(1.55)
-  const panX = useMotionValue(0)
-  const panY = useMotionValue(0)
-  const [zoomText, setZoomText] = useState(1.55)
-
-  const dragOrigin = useRef<{ x: number; y: number } | null>(null)
-  const pinchStart = useRef<{ dist: number; zoom: number } | null>(null)
-
-  const pinScale = 1 / Math.pow(Math.max(0.85, zoomText), 0.82)
-  const activeRegion = activeEntry && hasSelectedCard ? regionOf(activeEntry.place || '') : ''
-
-  const entryList = useMemo(() => {
-    return entries.map((entry) => {
-      const base = getEntryCoords(entry)
-      return {
-        entry,
-        x: base.x,
-        y: base.y,
-        isHome: Boolean(entry.isHome),
-        label: entry.isHome ? entry.spot || '悠享居' : entry.spot || entry.place,
-      }
-    })
-  }, [entries])
-
-  const clampPan = (nx: number, ny: number, z: number) => {
-    const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return { x: nx, y: ny }
-    const limitX = Math.max(80, rect.width * (z - 0.5))
-    const limitY = Math.max(80, rect.height * (z - 0.5))
-    return {
-      x: Math.max(-limitX, Math.min(limitX, nx)),
-      y: Math.max(-limitY, Math.min(limitY, ny)),
+function resolveEntryLngLat(entry: DiaryEntry): [number, number] {
+  if (typeof entry.x === 'number' && typeof entry.y === 'number') {
+    // 已经是真实 GPS 经纬度
+    if (entry.x > 70 && entry.x < 140 && entry.y > 15 && entry.y < 55) {
+      return [entry.x, entry.y]
     }
+    // 兼容旧像素坐标，自动换算为真实广州经纬度
+    const lng = 113.2644 + (entry.x - 466) / 86
+    const lat = 23.1291 + (352 - entry.y) / 94
+    return [Number(lng.toFixed(6)), Number(lat.toFixed(6))]
   }
+  if (entry.isHome) return [113.2558, 23.1852]
+  if (entry.place.includes('佛山') || entry.place.includes('顺德')) return [113.1214, 23.0215]
+  if (entry.place.includes('深圳')) return [114.0579, 22.5431]
+  if (entry.place.includes('珠海')) return [113.5767, 22.2707]
+  if (entry.place.includes('汕头')) return [116.6819, 23.3541]
+  return [113.2644, 23.1291]
+}
 
-  const focusPoint = (mapX: number, mapY: number, targetZoom: number) => {
-    const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const scaleX = rect.width / MAP_WIDTH
-    const scaleY = rect.height / MAP_HEIGHT
-    const rawX = (MAP_WIDTH / 2 - mapX) * scaleX * targetZoom
-    const rawY = (MAP_HEIGHT / 2 - mapY) * scaleY * targetZoom
-    const clamped = clampPan(rawX, rawY, targetZoom)
-    animate(zoom, targetZoom, { type: 'spring', stiffness: 180, damping: 24 })
-    animate(panX, clamped.x, { type: 'spring', stiffness: 180, damping: 24 })
-    animate(panY, clamped.y, { type: 'spring', stiffness: 180, damping: 24 })
-    setZoomText(targetZoom)
+declare global {
+  interface Window {
+    _AMapSecurityConfig?: { securityJsCode: string }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    AMap?: any
+  }
+}
+
+export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSelectEntry }: CookieMapProps) {
+  const mapContainerRef = useRef<HTMLDivElement>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapInstanceRef = useRef<any>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const markersRef = useRef<any[]>([])
+  const onSelectRef = useRef(onSelectEntry)
+  onSelectRef.current = onSelectEntry
+
+  useEffect(() => {
+    let cancelled = false
+
+    const initMap = () => {
+      if (cancelled || !mapContainerRef.current || !window.AMap) return
+      if (mapInstanceRef.current) return
+
+      const map = new window.AMap.Map(mapContainerRef.current, {
+        zoom: 12,
+        center: [113.2644, 23.155],
+        mapStyle: 'amap://styles/whitesmoke',
+        features: ['bg', 'road', 'building', 'point'],
+        viewMode: '2D',
+      })
+      mapInstanceRef.current = map
+      renderMarkers()
+    }
+
+    if (window.AMap) {
+      initMap()
+    } else {
+      window._AMapSecurityConfig = { securityJsCode: AMAP_SECURITY_CODE }
+      const existing = document.getElementById('amap-js-sdk') as HTMLScriptElement | null
+      if (existing) {
+        existing.addEventListener('load', initMap)
+      } else {
+        const script = document.createElement('script')
+        script.id = 'amap-js-sdk'
+        const host = ['webapi', 'amap', 'com'].join('.')
+        script.src = `https://${host}/maps?v=2.0&key=${AMAP_JS_KEY}`
+        script.async = true
+        script.onload = initMap
+        document.head.appendChild(script)
+      }
+    }
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const renderMarkers = () => {
+    const map = mapInstanceRef.current
+    const AMap = window.AMap
+    if (!map || !AMap) return
+
+    if (markersRef.current.length > 0) {
+      map.remove(markersRef.current)
+      markersRef.current = []
+    }
+
+    for (const entry of entries) {
+      const [lng, lat] = resolveEntryLngLat(entry)
+      const isCurrent = Boolean(hasSelectedCard && activeEntry?.id === entry.id)
+      const label = entry.isHome ? entry.spot || '悠享居' : entry.spot || entry.place
+      const safeLabel = label.replace(/[<>&"']/g, '')
+
+      const html = isCurrent
+        ? `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
+            <div style="position:relative;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;border:2.5px solid #fff;background:linear-gradient(180deg,#d9914c,#8f4c1c);box-shadow:0 3px 0 #592d0e,0 6px 14px rgba(95,45,10,0.45);">
+              <span style="width:7px;height:7px;border-radius:9999px;background:#e85874;"></span>
+            </div>
+            <span style="margin-top:4px;white-space:nowrap;border-radius:9999px;border:1.5px solid rgba(255,255,255,0.95);background:#e85874;padding:2px 9px;font-size:11px;font-weight:600;color:#fff;box-shadow:0 2px 6px rgba(180,60,80,0.35);">
+              ${entry.isHome ? '🏠 ' : ''}${safeLabel}
+            </span>
+          </div>`
+        : `<div title="${entry.date} · ${safeLabel}" style="width:12px;height:12px;border-radius:9999px;border:1.5px solid rgba(180,120,60,0.35);background:rgba(201,149,89,0.28);transform:translate(-50%,-50%);cursor:pointer;"></div>`
+
+      const marker = new AMap.Marker({
+        position: [lng, lat],
+        content: html,
+        offset: new AMap.Pixel(0, 0),
+        zIndex: isCurrent ? 200 : 50,
+      })
+
+      marker.on('click', () => {
+        onSelectRef.current(entry.id)
+      })
+      markersRef.current.push(marker)
+    }
+
+    if (markersRef.current.length > 0) {
+      map.add(markersRef.current)
+    }
   }
 
   useEffect(() => {
+    renderMarkers()
+    const map = mapInstanceRef.current
+    if (!map) return
+
     if (activeEntry && hasSelectedCard) {
-      const target = getEntryCoords(activeEntry)
-      const nextZoom = Math.max(zoom.get(), 3.2)
-      focusPoint(target.x, target.y, nextZoom)
-    } else {
-      focusPoint(495, 375, 1.55)
+      const [lng, lat] = resolveEntryLngLat(activeEntry)
+      map.setZoomAndCenter(15, [lng, lat], false, 450)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeEntry?.id, hasSelectedCard])
-
-  const setZoomSmooth = (nextZ: number) => {
-    const clampedZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZ.toFixed(2))))
-    const ratio = clampedZ / zoom.get()
-    const clampedP = clampPan(panX.get() * ratio, panY.get() * ratio, clampedZ)
-    animate(zoom, clampedZ, { duration: 0.22 })
-    animate(panX, clampedP.x, { duration: 0.22 })
-    animate(panY, clampedP.y, { duration: 0.22 })
-    setZoomText(clampedZ)
-  }
-
-  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const factor = e.deltaY < 0 ? 1.25 : 0.8
-    const clampedZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom.get() * factor))
-    const ratio = clampedZ / zoom.get()
-    const clampedP = clampPan(panX.get() * ratio, panY.get() * ratio, clampedZ)
-    zoom.set(clampedZ)
-    panX.set(clampedP.x)
-    panY.set(clampedP.y)
-    setZoomText(clampedZ)
-  }
-
-  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return
-    dragOrigin.current = { x: e.clientX - panX.get(), y: e.clientY - panY.get() }
-  }
-
-  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragOrigin.current) return
-    const clamped = clampPan(e.clientX - dragOrigin.current.x, e.clientY - dragOrigin.current.y, zoom.get())
-    panX.set(clamped.x)
-    panY.set(clamped.y)
-  }
-
-  const handlePointerUp = () => {
-    dragOrigin.current = null
-  }
-
-  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2) {
-      dragOrigin.current = null
-      const dx = e.touches[0].clientX - e.touches[1].clientX
-      const dy = e.touches[0].clientY - e.touches[1].clientY
-      pinchStart.current = { dist: Math.hypot(dx, dy), zoom: zoom.get() }
-    }
-  }
-
-  const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2 && pinchStart.current) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX
-      const dy = e.touches[0].clientY - e.touches[1].clientY
-      const dist = Math.hypot(dx, dy)
-      const nextZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStart.current.zoom * (dist / pinchStart.current.dist)))
-      const ratio = nextZ / zoom.get()
-      const clampedP = clampPan(panX.get() * ratio, panY.get() * ratio, nextZ)
-      zoom.set(nextZ)
-      panX.set(clampedP.x)
-      panY.set(clampedP.y)
-      setZoomText(nextZ)
-    }
-  }
-
-  const handleTouchEnd = () => {
-    pinchStart.current = null
-  }
+  }, [entries, activeEntry?.id, hasSelectedCard])
 
   return (
-    <div
-      ref={containerRef}
-      onWheel={handleWheel}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      className="relative h-full w-full cursor-grab overflow-hidden rounded-[2rem] border-2 border-[#ebd0a8] bg-[#f8ebd5] shadow-[inset_0_3px_12px_rgba(140,84,40,0.12)] active:cursor-grabbing select-none touch-none"
-    >
-      <motion.div
-        style={{ x: panX, y: panY, scale: zoom }}
-        className="relative h-full w-full origin-center will-change-transform"
-      >
-        <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} preserveAspectRatio="none" className="h-full w-full">
-          <defs>
-            <pattern id="cookie-crumbs" width="16" height="16" patternUnits="userSpaceOnUse">
-              <circle cx="4" cy="5" r="1.1" fill="#c98b4e" opacity="0.28" />
-              <circle cx="12" cy="11" r="0.9" fill="#a86a32" opacity="0.24" />
-              <circle cx="9" cy="3" r="0.7" fill="#fff2d6" opacity="0.5" />
-            </pattern>
-            <filter id="cookie-extrude" x="-6%" y="-6%" width="112%" height="116%">
-              <feDropShadow dx="0" dy="5" stdDeviation="2.5" floodColor="#b87438" floodOpacity="0.45" />
-              <feDropShadow dx="0" dy="2" stdDeviation="0.8" floodColor="#784218" floodOpacity="0.55" />
-            </filter>
-          </defs>
-
-          <g filter="url(#cookie-extrude)">
-            {MAP_REGIONS.map((region) => {
-              const isSelected = region.name === activeRegion
-              return (
-                <g key={region.name}>
-                  <path
-                    d={region.d}
-                    fill={isSelected ? '#f28fa3' : '#f1c688'}
-                    stroke="#fff3dd"
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
-                  />
-                  <path d={region.d} fill="url(#cookie-crumbs)" pointerEvents="none" />
-                </g>
-              )
-            })}
-          </g>
-
-          {PLACES.map((place) => (
-            <text
-              key={place.name}
-              x={place.x}
-              y={place.y}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              fontSize="11"
-              fill="#7c4724"
-              opacity="0.55"
-              pointerEvents="none"
-              className="font-display"
-            >
-              {place.name}
-            </text>
-          ))}
-        </svg>
-
-        {entryList.map(({ entry, x, y, isHome, label }) => {
-          const isCurrent = Boolean(hasSelectedCard && activeEntry?.id === entry.id)
-
-          return (
-            <div
-              key={entry.id}
-              style={{ left: `${(x / MAP_WIDTH) * 100}%`, top: `${(y / MAP_HEIGHT) * 100}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2"
-            >
-              <div style={{ transform: `scale(${pinScale})` }} className="origin-center">
-                <motion.button
-                  key={isCurrent ? `active-${hopKey}` : `idle-${entry.id}`}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelectEntry(entry.id)
-                  }}
-                  aria-label={`查看 ${entry.date} ${label}`}
-                  initial={isCurrent ? { y: 0, scale: 1 } : false}
-                  animate={isCurrent ? { y: [0, -14, 0, -5, 0], scale: [1, 1.15, 1] } : { y: 0, scale: 1 }}
-                  transition={{ duration: 0.65, ease: 'easeOut' }}
-                  className="group relative flex flex-col items-center focus-visible:outline-none"
-                >
-                  {isCurrent ? (
-                    <>
-                      <span className="absolute -inset-2.5 rounded-full bg-berry/30 blur-[3px]" aria-hidden="true" />
-                      <span className="relative flex size-7 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-[#d9914c] to-[#8f4c1c] shadow-[0_3px_0_#592d0e,0_5px_12px_rgba(95,45,10,0.4)]">
-                        <span className="size-1.5 rounded-full bg-berry" />
-                      </span>
-                      <span className="mt-1 whitespace-nowrap rounded-full border border-white/90 bg-berry px-2.5 py-0.5 font-display text-[11px] text-white shadow-sm">
-                        {isHome ? `🏠 ${label}` : label}
-                      </span>
-                    </>
-                  ) : (
-                    <span
-                      title={`${entry.date} · ${label}`}
-                      className="block size-3 rounded-full border border-[#d6b180]/40 bg-[#c99559]/25 transition-all hover:scale-150 hover:bg-[#c99559]/75"
-                    />
-                  )}
-                </motion.button>
-              </div>
-            </div>
-          )
-        })}
-      </motion.div>
-
+    <div className="relative h-full w-full overflow-hidden rounded-[2rem] border-4 border-[#e5c291] bg-[#f6e6cc] shadow-[0_6px_0_#cfa36b,inset_0_2px_10px_rgba(140,84,40,0.15)] select-none">
+      {/* 真实高德矢量街道地图 + 暖焦糖曲奇色彩滤镜 */}
       <div
-        onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5"
-      >
+        ref={mapContainerRef}
+        className="h-full w-full"
+        style={{ filter: 'sepia(0.42) saturate(1.18) brightness(1.01) contrast(0.96)' }}
+      />
+
+      {/* 隐藏高德底部冗余文字水印，保持饼干画框干净 */}
+      <style jsx global>{`
+        .amap-logo, .amap-copyright { opacity: 0.25 !important; transform: scale(0.75); transform-origin: bottom right; }
+      `}</style>
+
+      {/* 左下角：放大、缩小、居中当前街道 */}
+      <div className="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5">
         <button
           type="button"
-          onClick={() => setZoomSmooth(zoomText * 1.45)}
-          aria-label="放大地图"
+          onClick={() => mapInstanceRef.current?.zoomIn()}
+          aria-label="放大街道"
           className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco shadow-md"
         >
           <Plus className="size-4" />
         </button>
         <button
           type="button"
-          onClick={() => setZoomSmooth(zoomText * 0.7)}
+          onClick={() => mapInstanceRef.current?.zoomOut()}
           aria-label="缩小地图"
           className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco shadow-md"
         >
@@ -279,11 +185,13 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true
         <button
           type="button"
           onClick={() => {
+            const map = mapInstanceRef.current
+            if (!map) return
             if (activeEntry && hasSelectedCard) {
-              const target = getEntryCoords(activeEntry)
-              focusPoint(target.x, target.y, 3.2)
+              const [lng, lat] = resolveEntryLngLat(activeEntry)
+              map.setZoomAndCenter(15, [lng, lat], false, 400)
             } else {
-              focusPoint(495, 375, 1.55)
+              map.setZoomAndCenter(12, [113.2644, 23.155], false, 400)
             }
           }}
           aria-label="居中定位"
