@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
-import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
+import { animate, motion, useMotionValue } from 'framer-motion'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
 import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
 
@@ -26,8 +26,8 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true
   const dragOrigin = useRef<{ x: number; y: number } | null>(null)
   const pinchStart = useRef<{ dist: number; zoom: number } | null>(null)
 
-  const inverseScale = useTransform(zoom, (z) => 1 / Math.pow(z, 0.82))
-  const activeRegion = activeEntry && hasSelectedCard ? regionOf(activeEntry.place) : ''
+  const pinScale = 1 / Math.pow(Math.max(0.85, zoomText), 0.82)
+  const activeRegion = activeEntry && hasSelectedCard ? regionOf(activeEntry.place || '') : ''
 
   const entryList = useMemo(() => {
     return entries.map((entry) => {
@@ -78,6 +78,71 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeEntry?.id, hasSelectedCard])
 
+  const setZoomSmooth = (nextZ: number) => {
+    const clampedZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZ.toFixed(2))))
+    const ratio = clampedZ / zoom.get()
+    const clampedP = clampPan(panX.get() * ratio, panY.get() * ratio, clampedZ)
+    animate(zoom, clampedZ, { duration: 0.22 })
+    animate(panX, clampedP.x, { duration: 0.22 })
+    animate(panY, clampedP.y, { duration: 0.22 })
+    setZoomText(clampedZ)
+  }
+
+  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const factor = e.deltaY < 0 ? 1.25 : 0.8
+    const clampedZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom.get() * factor))
+    const ratio = clampedZ / zoom.get()
+    const clampedP = clampPan(panX.get() * ratio, panY.get() * ratio, clampedZ)
+    zoom.set(clampedZ)
+    panX.set(clampedP.x)
+    panY.set(clampedP.y)
+    setZoomText(clampedZ)
+  }
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    dragOrigin.current = { x: e.clientX - panX.get(), y: e.clientY - panY.get() }
+  }
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragOrigin.current) return
+    const clamped = clampPan(e.clientX - dragOrigin.current.x, e.clientY - dragOrigin.current.y, zoom.get())
+    panX.set(clamped.x)
+    panY.set(clamped.y)
+  }
+
+  const handlePointerUp = () => {
+    dragOrigin.current = null
+  }
+
+  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      dragOrigin.current = null
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      pinchStart.current = { dist: Math.hypot(dx, dy), zoom: zoom.get() }
+    }
+  }
+
+  const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchStart.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX
+      const dy = e.touches[0].clientY - e.touches[1].clientY
+      const dist = Math.hypot(dx, dy)
+      const nextZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStart.current.zoom * (dist / pinchStart.current.dist)))
+      const ratio = nextZ / zoom.get()
+      const clampedP = clampPan(panX.get() * ratio, panY.get() * ratio, nextZ)
+      zoom.set(nextZ)
+      panX.set(clampedP.x)
+      panY.set(clampedP.y)
+      setZoomText(nextZ)
+    }
+  }
+
+  const handleTouchEnd = () => {
+    pinchStart.current = null
+  }
 
   return (
     <div
@@ -154,7 +219,7 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true
               style={{ left: `${(x / MAP_WIDTH) * 100}%`, top: `${(y / MAP_HEIGHT) * 100}%` }}
               className="absolute -translate-x-1/2 -translate-y-1/2"
             >
-              <motion.div style={{ scale: inverseScale }} className="origin-center">
+              <div style={{ transform: `scale(${pinScale})` }} className="origin-center">
                 <motion.button
                   key={isCurrent ? `active-${hopKey}` : `idle-${entry.id}`}
                   type="button"
@@ -179,14 +244,13 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true
                       </span>
                     </>
                   ) : (
-                    /* 平时未点开时：极浅半透明小圆点，绝不杂乱 */
                     <span
                       title={`${entry.date} · ${label}`}
                       className="block size-3 rounded-full border border-[#d6b180]/40 bg-[#c99559]/25 transition-all hover:scale-150 hover:bg-[#c99559]/75"
                     />
                   )}
                 </motion.button>
-              </motion.div>
+              </div>
             </div>
           )
         })}
@@ -231,4 +295,3 @@ export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true
     </div>
   )
 }
-
