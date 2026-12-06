@@ -1,30 +1,37 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Crosshair, Home, ImagePlus, Loader2, MapPin, Plus, Search, Trash2, Upload, X } from 'lucide-react'
-import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getPlace, type DiaryEntry, type Photo } from '@/lib/diary'
+import { CheckCircle2, Home, ImagePlus, Loader2, MapPin, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { MAP_HEIGHT, MAP_WIDTH, getPlace, type DiaryEntry, type Photo } from '@/lib/diary'
 import { cn } from '@/lib/utils'
 
-type NewEntryDialogProps = { open: boolean; defaultDate: string; entries: DiaryEntry[]; onClose: () => void; onSave: (entry: DiaryEntry) => void }
+type NewEntryDialogProps = {
+  open: boolean
+  defaultDate: string
+  editingEntry?: DiaryEntry | null
+  entries: DiaryEntry[]
+  onClose: () => void
+  onSave: (entry: DiaryEntry) => void
+}
 type AmapTip = { id: string; name: string; district: string; address: string; location: string }
 
 const DEFAULT_HOME_SPOT = '悠享居'
 const DEFAULT_HOME_COORDS = { x: 465, y: 347 }
 
 function gpsToCookieCoords(lng: number, lat: number) {
-  const x = Math.round(466 + (lng - 113.2644) * 86)
-  const y = Math.round(352 - (lat - 23.1291) * 94)
-  return { x: Math.max(60, Math.min(MAP_WIDTH - 60, x)), y: Math.max(50, Math.min(MAP_HEIGHT - 50, y)) }
+  const x = Math.round(466 + (lng - 113.2644) * 95)
+  const y = Math.round(352 - (lat - 23.1291) * 105)
+  return { x: Math.max(50, Math.min(MAP_WIDTH - 50, x)), y: Math.max(45, Math.min(MAP_HEIGHT - 45, y)) }
 }
 
-export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryDialogProps) {
+export function NewEntryDialog({ open, defaultDate, editingEntry, onClose, onSave }: NewEntryDialogProps) {
   return (
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-40 flex items-end justify-center bg-choco/45 backdrop-blur-[2px] sm:items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div role="dialog" aria-modal="true" className="icing flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[2rem] sm:rounded-[2rem]" initial={{ y: 80, scale: 0.94, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 60, scale: 0.96, opacity: 0 }} transition={{ type: 'spring', stiffness: 280, damping: 26 }} onClick={(e) => e.stopPropagation()}>
-            <EntryForm defaultDate={defaultDate} onClose={onClose} onSave={onSave} />
+            <EntryForm defaultDate={defaultDate} editingEntry={editingEntry} onClose={onClose} onSave={onSave} />
           </motion.div>
         </motion.div>
       )}
@@ -32,20 +39,28 @@ export function NewEntryDialog({ open, defaultDate, onClose, onSave }: NewEntryD
   )
 }
 
-function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, 'open' | 'entries'>) {
+function EntryForm({ defaultDate, editingEntry, onClose, onSave }: Omit<NewEntryDialogProps, 'open' | 'entries'>) {
   const formId = useId()
-  const svgRef = useRef<SVGSVGElement>(null)
-  const [date, setDate] = useState(defaultDate)
-  const [isHome, setIsHome] = useState(false)
-  const [place, setPlace] = useState('广州')
-  const [spot, setSpot] = useState('')
-  const [coords, setCoords] = useState(() => ({ x: getPlace('广州').x, y: getPlace('广州').y }))
-  const [hint, setHint] = useState<string | null>(null)
+  const isEditing = Boolean(editingEntry)
+
+  const [date, setDate] = useState(editingEntry?.date ?? defaultDate)
+  const [isHome, setIsHome] = useState(Boolean(editingEntry?.isHome))
+  const [place, setPlace] = useState(editingEntry?.place ?? '广州')
+  const [spot, setSpot] = useState(editingEntry?.spot ?? '')
+  const [coords, setCoords] = useState(() => ({
+    x: editingEntry?.x ?? getPlace('广州').x,
+    y: editingEntry?.y ?? getPlace('广州').y,
+  }))
+  const [hint, setHint] = useState<string | null>(
+    editingEntry ? `当前已定位：${editingEntry.isHome ? '悠享居' : `${editingEntry.place} · ${editingEntry.spot}`}` : null,
+  )
   const [searching, setSearching] = useState(false)
   const [tips, setTips] = useState<AmapTip[]>([])
-  const [selectedDone, setSelectedDone] = useState(false)
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [note, setNote] = useState('')
+  const [selectedDone, setSelectedDone] = useState(Boolean(editingEntry))
+  const [photos, setPhotos] = useState<Photo[]>(() =>
+    editingEntry ? [...(editingEntry.foods ?? []), ...(editingEntry.fun ?? [])].filter((p) => Boolean(p?.src)) : [],
+  )
+  const [note, setNote] = useState(editingEntry?.note ?? '')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -72,13 +87,13 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
       if (data.status === '1' && Array.isArray(data.tips)) {
         const valid = data.tips.filter((t: AmapTip) => typeof t.location === 'string' && t.location.includes(','))
         setTips(valid)
-        if (valid.length > 0) setHint(`找到 ${valid.length} 个地点，请从下方选择具体分店或小区：`)
-        else setHint('未找到匹配坐标，可换个关键词（如加上区名）或直接点击下方地图标点')
+        if (valid.length > 0) setHint(`找到 ${valid.length} 个地点，请点击下方具体位置精准落点：`)
+        else setHint('未找到匹配地址，可换个关键词（如加上区名）再搜')
       } else {
         setHint(`高德提示：${data.info || '查询异常'}`)
       }
     } catch {
-      setHint('查询失败，可直接点击下方地图手动标点')
+      setHint('网络查询波动，请重试')
     } finally {
       setSearching(false)
     }
@@ -93,7 +108,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
       setSpot(DEFAULT_HOME_SPOT)
       setCoords(DEFAULT_HOME_COORDS)
       setSelectedDone(true)
-      setHint('已自动定位到广州市白云区「悠享居」，直接传照片或写句随手记即可！')
+      setHint('已锁定广州市白云区「悠享居」')
     } else {
       setSpot('')
       setSelectedDone(false)
@@ -124,14 +139,18 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     setPhotos((prev) => [...prev, ...compressed.map((src) => ({ src, caption: '' }))])
   }
 
+  const updateCaption = (index: number, caption: string) => {
+    setPhotos((prev) => prev.map((item, i) => (i === index ? { ...item, caption } : item)))
+  }
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     if (!date) return setError('请选择日期')
-    if (!isHome && !spot.trim()) return setError('请输入并选择地点名称，或点击上方「🏠 回家」按钮')
+    if (!isHome && !spot.trim()) return setError('请输入并从下拉列表选择地点名称，或点击上方「🏠 回家」')
     const validPhotos = photos.filter((p) => p.src)
     if (!note.trim() && validPhotos.length === 0) return setError('传张照片，或者写句随手记吧')
     onSave({
-      id: `entry-${Date.now()}`,
+      id: editingEntry?.id ?? `entry-${Date.now()}`,
       date,
       place: isHome ? '广州' : place,
       spot: isHome ? (spot.trim() || DEFAULT_HOME_SPOT) : spot.trim(),
@@ -144,22 +163,13 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
     })
   }
 
-  const vbX = Math.max(0, Math.min(MAP_WIDTH - 240, coords.x - 120))
-  const vbY = Math.max(0, Math.min(MAP_HEIGHT - 150, coords.y - 75))
-  const handlePick = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (isHome) return
-    const rect = svgRef.current?.getBoundingClientRect()
-    if (!rect) return
-    setCoords({ x: vbX + ((e.clientX - rect.left) / rect.width) * 240, y: vbY + ((e.clientY - rect.top) / rect.height) * 150 })
-  }
-
   const inputClass = 'w-full rounded-2xl border-2 border-[#e8cda6] bg-white/80 px-3.5 py-2.5 text-[15px] text-choco shadow-[inset_0_2px_3px_rgba(180,120,60,0.12)] outline-none transition placeholder:text-[#c9a77d] focus:border-berry focus:ring-4 focus:ring-berry/20'
 
   return (
     <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
       <header className="flex items-center gap-3 border-b-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <span className="cookie flex size-10 items-center justify-center rounded-full text-choco"><ImagePlus className="size-5" /></span>
-        <div className="flex-1"><h2 className="font-display text-xl text-choco">记录新足迹</h2><p className="text-xs text-muted-foreground">可只传照片不写字，也可写句随手记</p></div>
+        <div className="flex-1"><h2 className="font-display text-xl text-choco">{isEditing ? '编辑这条记录' : '记录新足迹'}</h2><p className="text-xs text-muted-foreground">高德精准选点，每张照片下方可独立配小字</p></div>
         <button type="button" onClick={onClose} aria-label="关闭" className="cookie cookie-press flex size-9 items-center justify-center rounded-full text-choco"><X className="size-4" /></button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -178,18 +188,21 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
             <input value={spot} onChange={(e) => setSpot(e.target.value)} placeholder="悠享居（可补充小标题，如：悠享居 · 一起煮火锅）" className={inputClass} />
           </div>
         ) : (
-          <>
-            <div className="space-y-1.5">
-              <span className="font-display text-sm text-caramel">地点关键字搜索（支持分店区分 / 小区 / 街道）</span>
-              <div className="flex gap-2">
-                <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder="如：白云万象汇、佛山山姆" className={inputClass} />
-                <button type="button" disabled={searching} onClick={() => { if (spot.trim()) void runSearch(spot.trim()) }} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
-                  {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
-                  <span>{searching ? '搜索中' : '搜索'}</span>
-                </button>
-              </div>
+          <div className="space-y-1.5">
+            <span className="font-display text-sm text-caramel">地点搜索（输入关键字从下方选择具体位置）</span>
+            <div className="flex gap-2">
+              <input value={spot} onChange={(e) => { setSpot(e.target.value); setSelectedDone(false) }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (spot.trim()) void runSearch(spot.trim()) } }} placeholder="如：白云万象汇、佛山山姆" className={inputClass} />
+              <button type="button" disabled={searching} onClick={() => { if (spot.trim()) void runSearch(spot.trim()) }} className="cookie cookie-press inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 font-display text-sm text-choco disabled:opacity-60">
+                {searching ? <Loader2 className="size-4 animate-spin text-berry" /> : <Search className="size-4 text-berry" />}
+                <span>{searching ? '搜索中' : '搜索'}</span>
+              </button>
             </div>
-            {hint && <p className="text-xs font-medium text-berry">{hint}</p>}
+            {hint && (
+              <p className="flex items-center gap-1 text-xs font-medium text-berry">
+                {selectedDone && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" />}
+                <span>{hint}</span>
+              </p>
+            )}
             {tips.length > 0 && (
               <ul className="max-h-52 divide-y divide-[#ecd2ad] overflow-y-auto rounded-2xl border-2 border-[#e8cda6] bg-white shadow-md">
                 {tips.map((tip, i) => (
@@ -205,34 +218,32 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
                 ))}
               </ul>
             )}
-            <div className="space-y-1.5 rounded-2xl border-2 border-[#e8cda6] bg-[#fdf3e2] p-3">
-              <div className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-display text-caramel"><Crosshair className="size-3.5 text-berry" />当前方位「{place}」（点击地图可微调）</span><span className="text-muted-foreground">({Math.round(coords.x)}, {Math.round(coords.y)})</span></div>
-              <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#e3c59b] bg-[#f9eedc]">
-                <svg ref={svgRef} viewBox={`${vbX} ${vbY} 240 150`} preserveAspectRatio="none" onPointerDown={handlePick} className="h-full w-full cursor-crosshair touch-none">
-                  {MAP_REGIONS.map((r) => (<path key={r.name} d={r.d} fill={place.startsWith(r.name) ? '#f08aa0' : '#efc283'} stroke="#fff3dd" strokeWidth="1.5" />))}
-                  {PLACES.map((p) => (<text key={p.name} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize="9" fill="#8a5432" opacity="0.6" pointerEvents="none">{p.name}</text>))}
-                  <g transform={`translate(${coords.x}, ${coords.y})`} pointerEvents="none"><circle r="8" fill="#e85874" opacity="0.28" /><circle r="4" fill="#e85874" stroke="#ffffff" strokeWidth="1.5" /></g>
-                </svg>
-              </div>
-            </div>
-          </>
+          </div>
         )}
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-display text-sm text-caramel">📸 照片相册（支持一次多选，不写字也能直接保存）</span>
-            <label htmlFor={`${formId}-multi`} className="cookie cookie-press inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-display text-choco"><Upload className="size-3.5 text-berry" /><span>批量选照片 ({photos.length})</span></label>
+            <span className="font-display text-sm text-caramel">照片与配字（每张下方可写一句小字，选填）</span>
+            <label htmlFor={`${formId}-multi`} className="cookie cookie-press inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-display text-choco"><Upload className="size-3.5 text-berry" /><span>选照片 ({photos.length})</span></label>
             <input id={`${formId}-multi`} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => handleBatchUpload(e.target.files)} />
           </div>
           {photos.length > 0 && (
-            <div className="grid grid-cols-3 gap-2 rounded-2xl bg-[#fdf3e2] p-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-[#fdf3e2] p-2.5 sm:grid-cols-3">
               {photos.map((photo, index) => (
-                <div key={index} className="group relative aspect-square overflow-hidden rounded-xl border border-[#e3c59b] bg-white">
-                  <img src={photo.src} alt="预览" className="size-full object-cover" />
-                  <button type="button" onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== index))} aria-label="移除" className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><Trash2 className="size-3.5" /></button>
+                <div key={index} className="flex flex-col gap-1.5 rounded-xl border border-[#e3c59b] bg-white p-1.5">
+                  <div className="relative aspect-square overflow-hidden rounded-lg bg-[#f8ebd5]">
+                    <img src={photo.src} alt="预览" className="size-full object-cover" />
+                    <button type="button" onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== index))} aria-label="移除" className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><Trash2 className="size-3.5" /></button>
+                  </div>
+                  <input
+                    value={photo.caption}
+                    onChange={(e) => updateCaption(index, e.target.value)}
+                    placeholder="配一句小字..."
+                    className="w-full rounded-lg border border-[#edd4b0] bg-[#fffaf2] px-2 py-1 text-xs text-choco outline-none placeholder:text-[#c9a77d] focus:border-berry"
+                  />
                 </div>
               ))}
-              <label htmlFor={`${formId}-multi`} className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-[#d8b482] bg-white/70 text-caramel hover:border-berry hover:text-berry"><Plus className="size-5" /><span className="text-[10px]">继续添加</span></label>
+              <label htmlFor={`${formId}-multi`} className="flex min-h-[120px] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-[#d8b482] bg-white/70 text-caramel hover:border-berry hover:text-berry"><Plus className="size-5" /><span className="text-xs">继续添加</span></label>
             </div>
           )}
         </div>
@@ -241,7 +252,7 @@ function EntryForm({ defaultDate, onClose, onSave }: Omit<NewEntryDialogProps, '
       </div>
       <footer className="flex gap-3 border-t-2 border-dashed border-[#ecd2ad] px-5 py-4">
         <button type="button" onClick={onClose} className="cookie cookie-press flex-1 rounded-full px-4 py-2.5 font-display text-choco">再想想</button>
-        <button type="submit" className="strawberry-icing cookie-press flex-grow-2 rounded-full px-4 py-2.5 font-display text-white">放进烤箱</button>
+        <button type="submit" className="strawberry-icing cookie-press flex-grow-2 rounded-full px-4 py-2.5 font-display text-white">{isEditing ? '保存修改' : '放进烤箱'}</button>
       </footer>
     </form>
   )
