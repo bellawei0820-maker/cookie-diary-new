@@ -61,14 +61,13 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
 
       const map = new window.AMap.Map(mapContainerRef.current, {
         zoom: initialZoom,
-        zooms:,
+        zooms: new Array(4, 19),
         center: initialCenter,
         mapStyle: 'amap://styles/whitesmoke',
         features: ['bg', 'road', 'building', 'point'],
         viewMode: '2D',
       })
 
-      // 锁定可视与拖动边界在中国全境内，绝对滑不出中国
       const chinaBounds = new window.AMap.Bounds([73.5, 18.0], [135.1, 53.6])
       map.setLimitBounds(chinaBounds)
 
