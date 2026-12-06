@@ -24,7 +24,7 @@ function resolveEntryLngLat(entry: DiaryEntry): [number, number] {
     const lat = 23.1291 + (352 - entry.y) / 105
     return [Number(lng.toFixed(6)), Number(lat.toFixed(6))]
   }
-  if (entry.isHome) return [113.2558, 23.1852]
+  if (entry.isHome) return [113.2498, 23.1922]
   if (entry.place.includes('佛山') || entry.place.includes('顺德')) return [113.1214, 23.0215]
   if (entry.place.includes('深圳')) return [114.0579, 22.5431]
   if (entry.place.includes('珠海')) return [113.5767, 22.2707]
@@ -59,20 +59,48 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
       const initialCenter = activeEntry && hasSelectedCard ? resolveEntryLngLat(activeEntry) : [113.2644, 23.155]
       const initialZoom = activeEntry && hasSelectedCard ? 16 : 12
 
-      const map = new window.AMap.Map(mapContainerRef.current, {
-        zoom: initialZoom,
-        zooms: new Array(4, 19),
-        center: initialCenter,
-        mapStyle: 'amap://styles/whitesmoke',
-        features: ['bg', 'road', 'building', 'point'],
-        viewMode: '2D',
+      // 加载行政区查询插件，用中国国境线做镂空遮罩，只显示中国、完全隐藏国外
+      window.AMap.plugin(['AMap.DistrictSearch'], () => {
+        if (cancelled || !mapContainerRef.current || mapInstanceRef.current) return
+        const district = new window.AMap.DistrictSearch({
+          subdistrict: 0,
+          extensions: 'all',
+          level: 'country',
+        })
+
+        district.search('中国', (_status: string, result: { districtList?: { boundaries?: unknown[] }[] }) => {
+          if (cancelled || !mapContainerRef.current || mapInstanceRef.current) return
+          const bounds = result?.districtList?.[0]?.boundaries ?? []
+          const mask = bounds.map((b) => [b])
+
+          const map = new window.AMap.Map(mapContainerRef.current, {
+            mask: mask.length > 0 ? mask : undefined,
+            zoom: initialZoom,
+            zooms: new Array(4, 19),
+            center: initialCenter,
+            mapStyle: 'amap://styles/whitesmoke',
+            features: ['bg', 'road', 'building', 'point'],
+            viewMode: '2D',
+          })
+
+          // 为中国边境加上一圈温暖的糖霜描边
+          for (const b of bounds) {
+            new window.AMap.Polygon({
+              path: b,
+              strokeColor: '#d98a5b',
+              strokeWeight: 2,
+              fillOpacity: 0,
+              map,
+            })
+          }
+
+          const chinaBounds = new window.AMap.Bounds([73.5, 18.0], [135.1, 53.6])
+          map.setLimitBounds(chinaBounds)
+
+          mapInstanceRef.current = map
+          renderMarkers()
+        })
       })
-
-      const chinaBounds = new window.AMap.Bounds([73.5, 18.0], [135.1, 53.6])
-      map.setLimitBounds(chinaBounds)
-
-      mapInstanceRef.current = map
-      renderMarkers()
     }
 
     if (window.AMap) {
