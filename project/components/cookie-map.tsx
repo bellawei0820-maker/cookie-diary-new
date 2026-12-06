@@ -1,180 +1,234 @@
 'use client'
 
-import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
-import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
-import { StrawberryPin } from './strawberry-pin'
-import { cn } from '@/lib/utils'
+import { MAP_HEIGHT, MAP_REGIONS, MAP_WIDTH, PLACES, getEntryCoords, regionOf, type DiaryEntry } from '@/lib/diary'
 
-const MIN_SCALE = 1
-const MAX_SCALE = 5.5
-const SPRING = { type: 'spring', stiffness: 220, damping: 30 } as const
-type Point = { x: number; y: number }
-type CookieMapProps = { entries: DiaryEntry[]; activeEntry?: DiaryEntry; hopKey: string; hasSelectedCard: boolean; onSelectEntry: (id: string) => void }
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+type CookieMapProps = {
+  entries: DiaryEntry[]
+  activeEntry?: DiaryEntry
+  hopKey: string
+  hasSelectedCard?: boolean
+  onSelectEntry: (id: string) => void
+}
 
-export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard, onSelectEntry }: CookieMapProps) {
-  const viewportRef = useRef<HTMLDivElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
-  const x = useMotionValue(0)
-  const y = useMotionValue(0)
-  const scale = useMotionValue(1.55)
-  const inverseScale = useTransform(scale, (s) => 1 / s)
-  const pointers = useRef(new Map<number, Point>())
-  const dragOrigin = useRef<{ start: Point; ox: number; oy: number } | null>(null)
+const MIN_ZOOM = 0.85
+const MAX_ZOOM = 12
 
-  const visitedRegions = useMemo(() => {
-    const regions = new Map<string, string>()
-    for (const entry of entries) regions.set(regionOf(entry.place), entry.id)
-    return regions
-  }, [entries])
+export function CookieMap({ entries, activeEntry, hopKey, hasSelectedCard = true, onSelectEntry }: CookieMapProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const zoom = useMotionValue(1.55)
+  const panX = useMotionValue(0)
+  const panY = useMotionValue(0)
+  const [zoomText, setZoomText] = useState(1.55)
 
-  const positionedEntries = useMemo(() => {
-    const seen = new Map<string, number>()
+  const dragOrigin = useRef<{ x: number; y: number } | null>(null)
+  const pinchStart = useRef<{ dist: number; zoom: number } | null>(null)
+
+  const inverseScale = useTransform(zoom, (z) => 1 / Math.pow(z, 0.82))
+  const activeRegion = activeEntry && hasSelectedCard ? regionOf(activeEntry.place) : ''
+
+  const entryList = useMemo(() => {
     return entries.map((entry) => {
       const base = getEntryCoords(entry)
-      const key = `${Math.round(base.x / 5)}-${Math.round(base.y / 5)}`
-      const count = seen.get(key) ?? 0
-      seen.set(key, count + 1)
-      if (count === 0) return { entry, coords: base }
-      const angle = (count * 2.1) % (Math.PI * 2)
-      const radius = 6 + Math.floor(count / 3) * 4
-      return { entry, coords: { x: base.x + Math.cos(angle) * radius, y: base.y + Math.sin(angle) * radius } }
+      return {
+        entry,
+        x: base.x,
+        y: base.y,
+        isHome: Boolean(entry.isHome),
+        label: entry.isHome ? entry.spot || '悠享居' : entry.spot || entry.place,
+      }
     })
   }, [entries])
 
-  const stageSize = () => {
-    const rect = stageRef.current?.getBoundingClientRect()
-    return { width: rect?.width ?? 800, height: rect?.height ?? 500, left: rect?.left ?? 0, top: rect?.top ?? 0 }
+  const clampPan = (nx: number, ny: number, z: number) => {
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect) return { x: nx, y: ny }
+    const limitX = Math.max(80, rect.width * (z - 0.5))
+    const limitY = Math.max(80, rect.height * (z - 0.5))
+    return {
+      x: Math.max(-limitX, Math.min(limitX, nx)),
+      y: Math.max(-limitY, Math.min(limitY, ny)),
+    }
   }
 
-  const focusPoint = (targetX: number, targetY: number, targetScale: number, animated = true) => {
-    const s = clamp(targetScale, MIN_SCALE, MAX_SCALE)
-    const { width, height } = stageSize()
-    const nx = width / 2 - (targetX / MAP_WIDTH) * width * s
-    const ny = height / 2 - (targetY / MAP_HEIGHT) * height * s
-    if (animated) { animate(scale, s, SPRING); animate(x, nx, SPRING); animate(y, ny, SPRING) }
-    else { scale.set(s); x.set(nx); y.set(ny) }
+  const focusPoint = (mapX: number, mapY: number, targetZoom: number) => {
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const scaleX = rect.width / MAP_WIDTH
+    const scaleY = rect.height / MAP_HEIGHT
+    const rawX = (MAP_WIDTH / 2 - mapX) * scaleX * targetZoom
+    const rawY = (MAP_HEIGHT / 2 - mapY) * scaleY * targetZoom
+    const clamped = clampPan(rawX, rawY, targetZoom)
+    animate(zoom, targetZoom, { type: 'spring', stiffness: 180, damping: 24 })
+    animate(panX, clamped.x, { type: 'spring', stiffness: 180, damping: 24 })
+    animate(panY, clamped.y, { type: 'spring', stiffness: 180, damping: 24 })
+    setZoomText(targetZoom)
   }
-
-  const targetCoords = activeEntry ? getEntryCoords(activeEntry) : { x: 495, y: 375 }
-  const targetZoom = activeEntry ? 2.2 : 1.55
-
-  useEffect(() => { focusPoint(targetCoords.x, targetCoords.y, targetZoom, true) }, [activeEntry?.id, hopKey])
 
   useEffect(() => {
-    const viewport = viewportRef.current
-    if (!viewport) return
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault()
-      const factor = Math.exp(-e.deltaY * 0.002)
-      const s = scale.get()
-      const next = clamp(s * factor, MIN_SCALE, MAX_SCALE)
-      const { left, top } = stageSize()
-      const px = e.clientX - left, py = e.clientY - top, ratio = next / s
-      scale.set(next); x.set(px - (px - x.get()) * ratio); y.set(py - (py - y.get()) * ratio)
+    if (activeEntry && hasSelectedCard) {
+      const target = getEntryCoords(activeEntry)
+      const nextZoom = Math.max(zoom.get(), 3.2)
+      focusPoint(target.x, target.y, nextZoom)
+    } else {
+      focusPoint(495, 375, 1.55)
     }
-    viewport.addEventListener('wheel', onWheel, { passive: false })
-    return () => viewport.removeEventListener('wheel', onWheel)
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeEntry?.id, hasSelectedCard])
 
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    x.stop(); y.stop(); pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    dragOrigin.current = { start: { x: e.clientX, y: e.clientY }, ox: x.get(), oy: y.get() }
-  }
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragOrigin.current || !pointers.current.has(e.pointerId)) return
-    x.set(dragOrigin.current.ox + (e.clientX - dragOrigin.current.start.x))
-    y.set(dragOrigin.current.oy + (e.clientY - dragOrigin.current.start.y))
-  }
-  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); if (pointers.current.size === 0) dragOrigin.current = null }
-
-  const activeRegion = activeEntry ? regionOf(activeEntry.place) : null
 
   return (
-    <div ref={viewportRef} className="relative h-full w-full cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing" style={{ containerType: 'size' }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} role="application" aria-label="广东焦糖曲奇地图">
-      <div className="flex h-full w-full items-center justify-center p-2 sm:p-4">
-        <div ref={stageRef} className="relative" style={{ width: `min(100cqw - 1rem, (100cqh - 1rem) * ${MAP_WIDTH / MAP_HEIGHT})`, aspectRatio: `${MAP_WIDTH} / ${MAP_HEIGHT}` }}>
-          <motion.div className="absolute inset-0" style={{ x, y, scale, originX: 0, originY: 0 }}>
-            <OriginalCookieSvg visitedRegions={visitedRegions} activeRegion={activeRegion} onSelectEntry={onSelectEntry} />
+    <div
+      ref={containerRef}
+      onWheel={handleWheel}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="relative h-full w-full cursor-grab overflow-hidden rounded-[2rem] border-2 border-[#ebd0a8] bg-[#f8ebd5] shadow-[inset_0_3px_12px_rgba(140,84,40,0.12)] active:cursor-grabbing select-none touch-none"
+    >
+      <motion.div
+        style={{ x: panX, y: panY, scale: zoom }}
+        className="relative h-full w-full origin-center will-change-transform"
+      >
+        <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} preserveAspectRatio="none" className="h-full w-full">
+          <defs>
+            <pattern id="cookie-crumbs" width="16" height="16" patternUnits="userSpaceOnUse">
+              <circle cx="4" cy="5" r="1.1" fill="#c98b4e" opacity="0.28" />
+              <circle cx="12" cy="11" r="0.9" fill="#a86a32" opacity="0.24" />
+              <circle cx="9" cy="3" r="0.7" fill="#fff2d6" opacity="0.5" />
+            </pattern>
+            <filter id="cookie-extrude" x="-6%" y="-6%" width="112%" height="116%">
+              <feDropShadow dx="0" dy="5" stdDeviation="2.5" floodColor="#b87438" floodOpacity="0.45" />
+              <feDropShadow dx="0" dy="2" stdDeviation="0.8" floodColor="#784218" floodOpacity="0.55" />
+            </filter>
+          </defs>
 
-            {positionedEntries.map(({ entry, coords }) => {
-              const isActive = hasSelectedCard && entry.id === activeEntry?.id
-              const label = entry.isHome ? `🏠 ${entry.spot || '温暖小家'}` : entry.spot || entry.place
+          <g filter="url(#cookie-extrude)">
+            {MAP_REGIONS.map((region) => {
+              const isSelected = region.name === activeRegion
               return (
-                <motion.div key={entry.id} className={cn('absolute h-0 w-0', isActive ? 'z-20' : 'z-10')} style={{ left: `${(coords.x / MAP_WIDTH) * 100}%`, top: `${(coords.y / MAP_HEIGHT) * 100}%`, scale: inverseScale, originX: 0, originY: 0 }}>
-                  <button type="button" onClick={() => onSelectEntry(entry.id)} onPointerDown={(e) => e.stopPropagation()} className="group absolute left-0 top-0 flex -translate-x-1/2 translate-y-1 flex-col items-center gap-0.5">
-                    <span className={cn('block size-3 rounded-full border-2 border-cream bg-choco shadow transition-transform group-hover:scale-125', isActive && 'scale-125 bg-berry')} />
-                    <span className={cn('max-w-[105px] truncate whitespace-nowrap rounded-full px-2 py-0.5 font-display text-[11px] text-choco shadow-sm', isActive ? 'strawberry-icing text-white' : 'icing')}>{label}</span>
-                  </button>
-                </motion.div>
+                <g key={region.name}>
+                  <path
+                    d={region.d}
+                    fill={isSelected ? '#f28fa3' : '#f1c688'}
+                    stroke="#fff3dd"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                  />
+                  <path d={region.d} fill="url(#cookie-crumbs)" pointerEvents="none" />
+                </g>
               )
             })}
+          </g>
 
-            {activeEntry && <StrawberryPin place={{ name: activeEntry.spot || activeEntry.place, x: targetCoords.x, y: targetCoords.y }} city={activeEntry.place} isHome={activeEntry.isHome} hopKey={hopKey} inverseScale={inverseScale} />}
-          </motion.div>
-        </div>
-      </div>
+          {PLACES.map((place) => (
+            <text
+              key={place.name}
+              x={place.x}
+              y={place.y}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize="11"
+              fill="#7c4724"
+              opacity="0.55"
+              pointerEvents="none"
+              className="font-display"
+            >
+              {place.name}
+            </text>
+          ))}
+        </svg>
 
-      <div className="absolute bottom-3 left-3 flex flex-col gap-2" onPointerDown={(e) => e.stopPropagation()}>
-        <button type="button" onClick={() => focusPoint(targetCoords.x, targetCoords.y, scale.get() * 1.4)} aria-label="放大" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"><Plus className="size-4" /></button>
-        <button type="button" onClick={() => focusPoint(targetCoords.x, targetCoords.y, scale.get() / 1.4)} aria-label="缩小" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"><Minus className="size-4" /></button>
-        <button type="button" onClick={() => focusPoint(495, 375, 1.55)} aria-label="重置" className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco"><LocateFixed className="size-4" /></button>
+        {entryList.map(({ entry, x, y, isHome, label }) => {
+          const isCurrent = Boolean(hasSelectedCard && activeEntry?.id === entry.id)
+
+          return (
+            <div
+              key={entry.id}
+              style={{ left: `${(x / MAP_WIDTH) * 100}%`, top: `${(y / MAP_HEIGHT) * 100}%` }}
+              className="absolute -translate-x-1/2 -translate-y-1/2"
+            >
+              <motion.div style={{ scale: inverseScale }} className="origin-center">
+                <motion.button
+                  key={isCurrent ? `active-${hopKey}` : `idle-${entry.id}`}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onSelectEntry(entry.id)
+                  }}
+                  aria-label={`查看 ${entry.date} ${label}`}
+                  initial={isCurrent ? { y: 0, scale: 1 } : false}
+                  animate={isCurrent ? { y: [0, -14, 0, -5, 0], scale: [1, 1.15, 1] } : { y: 0, scale: 1 }}
+                  transition={{ duration: 0.65, ease: 'easeOut' }}
+                  className="group relative flex flex-col items-center focus-visible:outline-none"
+                >
+                  {isCurrent ? (
+                    <>
+                      <span className="absolute -inset-2.5 rounded-full bg-berry/30 blur-[3px]" aria-hidden="true" />
+                      <span className="relative flex size-7 items-center justify-center rounded-full border-2 border-white bg-gradient-to-b from-[#d9914c] to-[#8f4c1c] shadow-[0_3px_0_#592d0e,0_5px_12px_rgba(95,45,10,0.4)]">
+                        <span className="size-1.5 rounded-full bg-berry" />
+                      </span>
+                      <span className="mt-1 whitespace-nowrap rounded-full border border-white/90 bg-berry px-2.5 py-0.5 font-display text-[11px] text-white shadow-sm">
+                        {isHome ? `🏠 ${label}` : label}
+                      </span>
+                    </>
+                  ) : (
+                    /* 平时未点开时：极浅半透明小圆点，绝不杂乱 */
+                    <span
+                      title={`${entry.date} · ${label}`}
+                      className="block size-3 rounded-full border border-[#d6b180]/40 bg-[#c99559]/25 transition-all hover:scale-150 hover:bg-[#c99559]/75"
+                    />
+                  )}
+                </motion.button>
+              </motion.div>
+            </div>
+          )
+        })}
+      </motion.div>
+
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => setZoomSmooth(zoomText * 1.45)}
+          aria-label="放大地图"
+          className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco shadow-md"
+        >
+          <Plus className="size-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setZoomSmooth(zoomText * 0.7)}
+          aria-label="缩小地图"
+          className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-choco shadow-md"
+        >
+          <Minus className="size-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (activeEntry && hasSelectedCard) {
+              const target = getEntryCoords(activeEntry)
+              focusPoint(target.x, target.y, 3.2)
+            } else {
+              focusPoint(495, 375, 1.55)
+            }
+          }}
+          aria-label="居中定位"
+          className="cookie cookie-press flex size-8 items-center justify-center rounded-full text-berry shadow-md"
+        >
+          <LocateFixed className="size-4" />
+        </button>
       </div>
     </div>
   )
 }
 
-const THICKNESS = Array.from({ length: 12 }, (_, i) => 12 - i)
-
-function OriginalCookieSvg({ visitedRegions, activeRegion, onSelectEntry }: { visitedRegions: Map<string, string>; activeRegion: string | null; onSelectEntry: (id: string) => void }) {
-  return (
-    <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="absolute inset-0 h-full w-full overflow-visible">
-      <defs>
-        <linearGradient id="dough" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#f8dcad" /><stop offset="1" stopColor="#e8b676" /></linearGradient>
-        <linearGradient id="dough-baked" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#efc283" /><stop offset="1" stopColor="#d3924c" /></linearGradient>
-        <linearGradient id="dough-active" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stopColor="#ffd0d7" /><stop offset="1" stopColor="#f08aa0" /></linearGradient>
-        <pattern id="cookie-speckle" width="44" height="44" patternUnits="userSpaceOnUse">
-          <circle cx="8" cy="10" r="1.2" fill="#a8652f" opacity="0.32" /><circle cx="31" cy="7" r="0.9" fill="#a8652f" opacity="0.28" />
-          <circle cx="22" cy="27" r="1.4" fill="#8f5326" opacity="0.25" /><circle cx="39" cy="34" r="1" fill="#a8652f" opacity="0.3" />
-          <circle cx="13" cy="36" r="0.9" fill="#fff4de" opacity="0.7" /><circle cx="35" cy="19" r="0.9" fill="#fff4de" opacity="0.6" />
-        </pattern>
-        <filter id="puffy" x="-5%" y="-5%" width="110%" height="110%">
-          <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur" />
-          <feSpecularLighting in="blur" surfaceScale="5" specularConstant="0.75" specularExponent="16" lightingColor="#fff4e2" result="spec"><fePointLight x="350" y="-200" z="400" /></feSpecularLighting>
-          <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
-          <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.55" k4="0" />
-        </filter>
-        <filter id="drop" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="10" dy="22" stdDeviation="12" floodColor="#7a4320" floodOpacity="0.32" /></filter>
-      </defs>
-      <g filter="url(#drop)">
-        {THICKNESS.map((offset) => (
-          <g key={offset} transform={`translate(0 ${offset})`}>
-            {MAP_REGIONS.map((region) => (<path key={region.name} d={region.d} fill={offset > 7 ? '#9a5a28' : '#b8763c'} stroke={offset > 7 ? '#9a5a28' : '#b8763c'} strokeWidth="3" strokeLinejoin="round" />))}
-          </g>
-        ))}
-        <g filter="url(#puffy)">
-          {MAP_REGIONS.map((region) => {
-            const entryId = visitedRegions.get(region.name)
-            const isActive = region.name === activeRegion
-            return (
-              <path
-                key={region.name}
-                d={region.d}
-                fill={isActive ? 'url(#dough-active)' : entryId ? 'url(#dough-baked)' : 'url(#dough)'}
-                stroke="#fff3dd"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-                className={cn(entryId && 'cursor-pointer')}
-                onClick={entryId ? () => onSelectEntry(entryId) : undefined}
-              />
-            )
-          })}
-          {MAP_REGIONS.map((region) => (<path key={`${region.name}-tex`} d={region.d} fill="url(#cookie-speckle)" pointerEvents="none" />))}
-        </g>
-      </g>
-    </svg>
-  )
-}
