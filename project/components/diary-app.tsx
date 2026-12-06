@@ -32,7 +32,11 @@ export function DiaryApp({ today }: { today: string }) {
   const isDesktop = useIsDesktop()
 
   const [unlocked, setUnlocked] = useState(false)
-  const [lockModal, setLockModal] = useState<{ open: boolean; pendingDate: string | null }>({ open: false, pendingDate: null })
+  const [lockModal, setLockModal] = useState<{ open: boolean; pendingDate: string | null; pendingEdit: DiaryEntry | null }>({
+    open: false,
+    pendingDate: null,
+    pendingEdit: null,
+  })
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState(false)
 
@@ -40,7 +44,11 @@ export function DiaryApp({ today }: { today: string }) {
   const [selectedDate, setSelectedDate] = useState(today)
   const [cardOpen, setCardOpen] = useState(true)
   const [lightbox, setLightbox] = useState<{ photos: Photo[]; index: number | null }>({ photos: [], index: null })
-  const [dialog, setDialog] = useState<{ open: boolean; date: string }>({ open: false, date: today })
+  const [dialog, setDialog] = useState<{ open: boolean; date: string; editing: DiaryEntry | null }>({
+    open: false,
+    date: today,
+    editing: null,
+  })
 
   useEffect(() => {
     try {
@@ -50,10 +58,10 @@ export function DiaryApp({ today }: { today: string }) {
     } catch {}
   }, [])
 
-  const openPinModal = (pendingDate: string | null = null) => {
+  const openPinModal = (pendingDate: string | null = null, pendingEdit: DiaryEntry | null = null) => {
     setPinInput('')
     setPinError(false)
-    setLockModal({ open: true, pendingDate })
+    setLockModal({ open: true, pendingDate, pendingEdit })
   }
 
   const handleToggleLock = () => {
@@ -62,17 +70,19 @@ export function DiaryApp({ today }: { today: string }) {
       try { window.localStorage.removeItem(UNLOCK_STORAGE_KEY) } catch {}
       return
     }
-    openPinModal(null)
+    openPinModal(null, null)
   }
 
   const verifyPin = (code: string) => {
     if (code.trim() === SECRET_CODE) {
       setUnlocked(true)
       try { window.localStorage.setItem(UNLOCK_STORAGE_KEY, SECRET_CODE) } catch {}
-      const nextDate = lockModal.pendingDate
-      setLockModal({ open: false, pendingDate: null })
-      if (nextDate) {
-        setDialog({ open: true, date: nextDate })
+      const { pendingDate, pendingEdit } = lockModal
+      setLockModal({ open: false, pendingDate: null, pendingEdit: null })
+      if (pendingEdit) {
+        setDialog({ open: true, date: pendingEdit.date, editing: pendingEdit })
+      } else if (pendingDate) {
+        setDialog({ open: true, date: pendingDate, editing: null })
       }
     } else {
       setPinError(true)
@@ -81,10 +91,18 @@ export function DiaryApp({ today }: { today: string }) {
 
   const openCreateDialog = (targetDate: string) => {
     if (!unlocked) {
-      openPinModal(targetDate)
+      openPinModal(targetDate, null)
       return
     }
-    setDialog({ open: true, date: targetDate })
+    setDialog({ open: true, date: targetDate, editing: null })
+  }
+
+  const openEditDialog = (entry: DiaryEntry) => {
+    if (!unlocked) {
+      openPinModal(null, entry)
+      return
+    }
+    setDialog({ open: true, date: entry.date, editing: entry })
   }
 
   const selectedEntry =
@@ -118,7 +136,7 @@ export function DiaryApp({ today }: { today: string }) {
   const handleSave = (entry: DiaryEntry) => {
     if (!unlocked) return
     saveEntry(entry)
-    setDialog((current) => ({ ...current, open: false }))
+    setDialog((current) => ({ ...current, open: false, editing: null }))
     setSelectedId(entry.id)
     setSelectedDate(entry.date)
     setCardOpen(true)
@@ -126,7 +144,7 @@ export function DiaryApp({ today }: { today: string }) {
 
   const handleDelete = (entry: DiaryEntry) => {
     if (!unlocked) {
-      openPinModal(null)
+      openPinModal(null, null)
       return
     }
     const name = entry.isHome ? '悠享居' : entry.spot || entry.place
@@ -135,7 +153,7 @@ export function DiaryApp({ today }: { today: string }) {
     }
   }
 
-  const closeDialog = useCallback(() => setDialog((current) => ({ ...current, open: false })), [])
+  const closeDialog = useCallback(() => setDialog((current) => ({ ...current, open: false, editing: null })), [])
   const setLightboxIndex = useCallback(
     (index: number | null) => setLightbox((current) => ({ ...current, index })),
     [],
@@ -221,6 +239,7 @@ export function DiaryApp({ today }: { today: string }) {
                 onClose={() => setCardOpen(false)}
                 onOpenPhoto={(photos, index) => setLightbox({ photos, index })}
                 onCreate={(date) => openCreateDialog(date)}
+                onEdit={openEditDialog}
                 onDelete={handleDelete}
               />
             </motion.div>
@@ -228,7 +247,6 @@ export function DiaryApp({ today }: { today: string }) {
         </AnimatePresence>
       </div>
 
-      {/* 专属糖霜口令弹窗：输完 1103 自动秒解锁，无需点确定 */}
       <AnimatePresence>
         {lockModal.open && (
           <motion.div
@@ -236,7 +254,7 @@ export function DiaryApp({ today }: { today: string }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setLockModal({ open: false, pendingDate: null })}
+            onClick={() => setLockModal({ open: false, pendingDate: null, pendingEdit: null })}
           >
             <motion.div
               role="dialog"
@@ -272,7 +290,7 @@ export function DiaryApp({ today }: { today: string }) {
 
               <button
                 type="button"
-                onClick={() => setLockModal({ open: false, pendingDate: null })}
+                onClick={() => setLockModal({ open: false, pendingDate: null, pendingEdit: null })}
                 className="cookie cookie-press mt-4 w-full rounded-full py-2.5 font-display text-sm text-choco"
               >
                 取消
@@ -284,9 +302,10 @@ export function DiaryApp({ today }: { today: string }) {
 
       <PhotoLightbox photos={lightbox.photos} index={lightbox.index} onIndexChange={setLightboxIndex} />
       <NewEntryDialog
-        key={dialog.open ? dialog.date : 'closed'}
+        key={dialog.open ? (dialog.editing?.id ?? dialog.date) : 'closed'}
         open={dialog.open && unlocked}
         defaultDate={dialog.date}
+        editingEntry={dialog.editing}
         entries={entries}
         onClose={closeDialog}
         onSave={handleSave}
