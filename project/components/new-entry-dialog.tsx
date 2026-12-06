@@ -17,7 +17,8 @@ type NewEntryDialogProps = {
 type AmapTip = { id: string; name: string; district: string; address: string; location: string }
 
 const DEFAULT_HOME_SPOT = '悠享居'
-const DEFAULT_HOME_GPS = { lng: 113.2558, lat: 23.1852 }
+const DEFAULT_HOME_GPS = { lng: 113.2498, lat: 23.1922 }
+const HOME_GPS_CACHE_KEY = 'couple-diary.home-gps.v2'
 
 export function NewEntryDialog({ open, defaultDate, editingEntry, onClose, onSave }: NewEntryDialogProps) {
   return (
@@ -43,7 +44,7 @@ function EntryForm({ defaultDate, editingEntry, onClose, onSave }: Omit<NewEntry
   const [spot, setSpot] = useState(editingEntry?.spot ?? '')
   const [gps, setGps] = useState<{ lng: number; lat: number }>(() => {
     if (editingEntry && typeof editingEntry.x === 'number' && editingEntry.x < 200) {
-      return { lng: editingEntry.x, lat: editingEntry.y ?? 23.1291 }
+      return { lng: editingEntry.x, lat: editingEntry.y ?? DEFAULT_HOME_GPS.lat }
     }
     return DEFAULT_HOME_GPS
   })
@@ -95,16 +96,43 @@ function EntryForm({ defaultDate, editingEntry, onClose, onSave }: Omit<NewEntry
     }
   }
 
-  const toggleHomeMode = (nextHome: boolean) => {
+  const toggleHomeMode = async (nextHome: boolean) => {
     setIsHome(nextHome)
     setError(null)
     setTips([])
     if (nextHome) {
       setPlace('广州')
       setSpot(DEFAULT_HOME_SPOT)
-      setGps(DEFAULT_HOME_GPS)
       setSelectedDone(true)
-      setHint('已锁定广州市白云区「悠享居」')
+      try {
+        const cached = window.localStorage.getItem(HOME_GPS_CACHE_KEY)
+        if (cached) {
+          const parsed = JSON.parse(cached)
+          if (typeof parsed?.lng === 'number' && typeof parsed?.lat === 'number') {
+            setGps(parsed)
+            setHint('已精准定位：广州市白云区棠溪打铁基西街 · 悠享居')
+            return
+          }
+        }
+      } catch {}
+
+      setGps(DEFAULT_HOME_GPS)
+      setHint('已自动定位：广州市白云区棠溪打铁基西街 · 悠享居')
+      try {
+        const res = await fetch(`/api/amap?keywords=${encodeURIComponent('悠享居 棠溪打铁基西街')}`)
+        const data = await res.json()
+        const match = Array.isArray(data.tips)
+          ? data.tips.find((t: AmapTip) => t.name.includes('悠享居') && typeof t.location === 'string' && t.location.includes(','))
+          : null
+        if (match) {
+          const [lngStr, latStr] = match.location.split(',')
+          const exact = { lng: Number(lngStr), lat: Number(latStr) }
+          if (!Number.isNaN(exact.lng) && !Number.isNaN(exact.lat)) {
+            setGps(exact)
+            window.localStorage.setItem(HOME_GPS_CACHE_KEY, JSON.stringify(exact))
+          }
+        }
+      } catch {}
     } else {
       setSpot('')
       setSelectedDone(false)
@@ -127,7 +155,6 @@ function EntryForm({ defaultDate, editingEntry, onClose, onSave }: Omit<NewEntry
       setHint(`已精准选定：「${tip.name}」（${tip.district}${addrStr ? ' · ' + addrStr : ''}）`)
     }
   }
-
   const handleBatchUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return
     const compressed = await Promise.all(Array.from(fileList).map((f) => compressImage(f)))
@@ -150,8 +177,8 @@ function EntryForm({ defaultDate, editingEntry, onClose, onSave }: Omit<NewEntry
       place: isHome ? '广州' : place,
       spot: isHome ? (spot.trim() || DEFAULT_HOME_SPOT) : spot.trim(),
       isHome,
-      x: isHome ? DEFAULT_HOME_GPS.lng : gps.lng,
-      y: isHome ? DEFAULT_HOME_GPS.lat : gps.lat,
+      x: gps.lng,
+      y: gps.lat,
       foods: validPhotos,
       fun: [],
       note: note.trim(),
@@ -169,15 +196,15 @@ function EntryForm({ defaultDate, editingEntry, onClose, onSave }: Omit<NewEntry
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#fdf3e2] p-1.5">
-          <button type="button" onClick={() => toggleHomeMode(false)} className={cn('rounded-xl py-2 font-display text-sm transition', !isHome ? 'strawberry-icing text-white shadow-sm' : 'text-choco hover:bg-white/60')}>🎡 出门逛街 / 游玩</button>
-          <button type="button" onClick={() => toggleHomeMode(true)} className={cn('flex items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm transition', isHome ? 'bg-orange-500 text-white shadow-sm' : 'text-choco hover:bg-white/60')}><Home className="size-4" /><span>🏠 回家 · 悠享居</span></button>
+          <button type="button" onClick={() => void toggleHomeMode(false)} className={cn('rounded-xl py-2 font-display text-sm transition', !isHome ? 'strawberry-icing text-white shadow-sm' : 'text-choco hover:bg-white/60')}>🎡 出门逛街 / 游玩</button>
+          <button type="button" onClick={() => void toggleHomeMode(true)} className={cn('flex items-center justify-center gap-1.5 rounded-xl py-2 font-display text-sm transition', isHome ? 'bg-orange-500 text-white shadow-sm' : 'text-choco hover:bg-white/60')}><Home className="size-4" /><span>🏠 回家 · 悠享居</span></button>
         </div>
         <label className="block space-y-1.5"><span className="font-display text-sm text-caramel">日期</span><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} /></label>
 
         {isHome ? (
           <div className="space-y-1.5 rounded-2xl border-2 border-orange-200 bg-orange-50/70 p-3.5">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-display text-sm text-orange-700"><Home className="size-4" />已自动定位：广州市白云区 · 悠享居</span>
+              <span className="flex items-center gap-1.5 font-display text-sm text-orange-700"><Home className="size-4" />已精准定位：广州市白云区棠溪 · 悠享居</span>
               <span className="rounded-full bg-white px-2.5 py-0.5 text-xs text-orange-600 shadow-xs">免搜索直达</span>
             </div>
             <input value={spot} onChange={(e) => setSpot(e.target.value)} placeholder="悠享居（可补充小标题，如：悠享居 · 一起煮火锅）" className={inputClass} />
