@@ -17,13 +17,11 @@ const AMAP_SECURITY_CODE = '6942ebac1605b6e82190648f7d8a3d4b'
 
 function resolveEntryLngLat(entry: DiaryEntry): [number, number] {
   if (typeof entry.x === 'number' && typeof entry.y === 'number') {
-    // 已经是真实 GPS 经纬度
     if (entry.x > 70 && entry.x < 140 && entry.y > 15 && entry.y < 55) {
       return [entry.x, entry.y]
     }
-    // 兼容旧像素坐标，自动换算为真实广州经纬度
-    const lng = 113.2644 + (entry.x - 466) / 86
-    const lat = 23.1291 + (352 - entry.y) / 94
+    const lng = 113.2644 + (entry.x - 466) / 95
+    const lat = 23.1291 + (352 - entry.y) / 105
     return [Number(lng.toFixed(6)), Number(lat.toFixed(6))]
   }
   if (entry.isHome) return [113.2558, 23.1852]
@@ -58,9 +56,12 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
       if (cancelled || !mapContainerRef.current || !window.AMap) return
       if (mapInstanceRef.current) return
 
+      const initialCenter = activeEntry && hasSelectedCard ? resolveEntryLngLat(activeEntry) : [113.2644, 23.155]
+      const initialZoom = activeEntry && hasSelectedCard ? 16 : 12
+
       const map = new window.AMap.Map(mapContainerRef.current, {
-        zoom: 12,
-        center: [113.2644, 23.155],
+        zoom: initialZoom,
+        center: initialCenter,
         mapStyle: 'amap://styles/whitesmoke',
         features: ['bg', 'road', 'building', 'point'],
         viewMode: '2D',
@@ -145,26 +146,23 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
 
     if (activeEntry && hasSelectedCard) {
       const [lng, lat] = resolveEntryLngLat(activeEntry)
-      map.setZoomAndCenter(15, [lng, lat], false, 450)
+      map.setZoomAndCenter(16, [lng, lat], false, 450)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, activeEntry?.id, hasSelectedCard])
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[2rem] border-4 border-[#e5c291] bg-[#f6e6cc] shadow-[0_6px_0_#cfa36b,inset_0_2px_10px_rgba(140,84,40,0.15)] select-none">
-      {/* 真实高德矢量街道地图 + 暖焦糖曲奇色彩滤镜 */}
       <div
         ref={mapContainerRef}
         className="h-full w-full"
         style={{ filter: 'sepia(0.42) saturate(1.18) brightness(1.01) contrast(0.96)' }}
       />
 
-      {/* 隐藏高德底部冗余文字水印，保持饼干画框干净 */}
       <style jsx global>{`
         .amap-logo, .amap-copyright { opacity: 0.25 !important; transform: scale(0.75); transform-origin: bottom right; }
       `}</style>
 
-      {/* 左下角：放大、缩小、居中当前街道 */}
       <div className="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5">
         <button
           type="button"
@@ -189,7 +187,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
             if (!map) return
             if (activeEntry && hasSelectedCard) {
               const [lng, lat] = resolveEntryLngLat(activeEntry)
-              map.setZoomAndCenter(15, [lng, lat], false, 400)
+              map.setZoomAndCenter(16, [lng, lat], false, 400)
             } else {
               map.setZoomAndCenter(12, [113.2644, 23.155], false, 400)
             }
