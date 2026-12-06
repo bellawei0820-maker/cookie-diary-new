@@ -36,15 +36,14 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
     return map
   }, [entries])
 
-  // 只统计当前正在查看的这一整个月里，有记录的天数
-  const currentMonthDaysCount = useMemo(() => {
-    const days = new Set<string>()
+  const activeDaysInMonth = useMemo(() => {
+    const days = new Set<number>()
     for (const entry of entries) {
       if (entry.date.startsWith(viewMonth)) {
-        days.add(entry.date)
+        days.add(Number(entry.date.slice(8, 10)))
       }
     }
-    return days.size
+    return Array.from(days).sort((a, b) => a - b)
   }, [entries, viewMonth])
 
   const calendarCells = useMemo(() => {
@@ -79,20 +78,58 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
       }}
       className="icing select-none rounded-[1.5rem] p-2.5 shadow-[0_8px_24px_rgba(110,60,20,0.16)] backdrop-blur-sm sm:w-[248px] sm:p-3"
     >
-      <button
-        type="button"
-        onClick={() => setMobileExpanded((v) => !v)}
-        className="flex items-center gap-1.5 px-1 text-left sm:hidden"
-      >
-        <CalendarHeart className="size-3.5 text-berry" />
-        <span className="font-display text-xs text-choco">
-          {yearStr}.{Number(monthStr)}月
-        </span>
-        <span className="rounded-full bg-[#fdf3e2] px-1.5 py-0.5 text-[10px] text-berry">
-          {currentMonthDaysCount}天
-        </span>
-        {mobileExpanded ? <ChevronUp className="size-3.5 text-caramel" /> : <ChevronDown className="size-3.5 text-caramel" />}
-      </button>
+      <div className="flex flex-wrap items-center gap-1.5 px-1 sm:hidden">
+        <button type="button" onClick={() => shiftMonth(-1)} aria-label="上个月" className="px-0.5 text-caramel">
+          <ChevronLeft className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((v) => !v)}
+          className="flex items-center gap-1 text-left"
+        >
+          <CalendarHeart className="size-3.5 text-berry" />
+          <span className="font-display text-xs text-choco">
+            {yearStr}.{Number(monthStr)}月
+          </span>
+          <span className="rounded-full bg-[#fdf3e2] px-1.5 py-0.5 text-[10px] text-berry">
+            {activeDaysInMonth.length}天
+          </span>
+        </button>
+        <button type="button" onClick={() => shiftMonth(1)} aria-label="下个月" className="px-0.5 text-caramel">
+          <ChevronRight className="size-3.5" />
+        </button>
+
+        {activeDaysInMonth.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 pl-0.5">
+            {activeDaysInMonth.map((d) => {
+              const iso = `${viewMonth}-${String(d).padStart(2, '0')}`
+              const isSel = iso === selectedDate
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => onSelect(iso)}
+                  className={cn(
+                    'rounded-full px-1.5 py-0.5 font-display text-[10px] transition',
+                    isSel ? 'strawberry-icing text-white' : 'bg-[#8f5222] text-white/95',
+                  )}
+                >
+                  {d}日
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((v) => !v)}
+          aria-label="展开或收起月历"
+          className="ml-auto text-caramel"
+        >
+          {mobileExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+        </button>
+      </div>
 
       <div className={cn('mt-2 w-[216px] sm:mt-0 sm:block sm:w-auto', mobileExpanded ? 'block' : 'hidden')}>
         <div className="mb-2 flex items-center justify-between border-b border-dashed border-[#e5c69b] pb-1.5">
@@ -104,7 +141,7 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
               {yearStr}年{Number(monthStr)}月
             </span>
             <span className="ml-1.5 rounded-full bg-[#fdf3e2] px-1.5 py-0.5 text-[10px] text-caramel">
-              {currentMonthDaysCount}天
+              {activeDaysInMonth.length}天
             </span>
           </div>
           <button type="button" onClick={() => shiftMonth(1)} aria-label="下个月" className="cookie cookie-press flex size-6 items-center justify-center rounded-full text-choco">
@@ -131,7 +168,7 @@ export function CalendarStrip({ entries, selectedDate, today, onSelect }: Calend
                   onSelect(cell.iso)
                   setMobileExpanded(false)
                 }}
-                title={hasRecord ? `${cell.iso} · 有约会记录` : cell.iso}
+                title={hasRecord ? `${cell.iso} · 有记录` : cell.iso}
                 className={cn(
                   'relative mx-auto flex size-6 items-center justify-center rounded-full text-[11px] transition-transform hover:scale-110 sm:size-7',
                   isSelected
