@@ -56,10 +56,9 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
       if (cancelled || !mapContainerRef.current || !window.AMap) return
       if (mapInstanceRef.current) return
 
-      const initialCenter = activeEntry && hasSelectedCard ? resolveEntryLngLat(activeEntry) : [113.2644, 23.155]
-      const initialZoom = activeEntry && hasSelectedCard ? 16 : 12
+      const initialCenter = activeEntry && hasSelectedCard ? resolveEntryLngLat(activeEntry) : [113.255, 23.165]
+      const initialZoom = activeEntry && hasSelectedCard ? 16 : 13
 
-      // 加载行政区查询插件，用中国国境线做镂空遮罩，只显示中国、完全隐藏国外
       window.AMap.plugin(['AMap.DistrictSearch'], () => {
         if (cancelled || !mapContainerRef.current || mapInstanceRef.current) return
         const district = new window.AMap.DistrictSearch({
@@ -78,24 +77,27 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
             zoom: initialZoom,
             zooms: new Array(4, 19),
             center: initialCenter,
-            mapStyle: 'amap://styles/whitesmoke',
+            dragEnable: true,
+            zoomEnable: true,
+            pinchEnable: true,
+            doubleClickZoom: true,
+            mapStyle: 'amap://styles/macaron',
             features: ['bg', 'road', 'building', 'point'],
             viewMode: '2D',
           })
 
-          // 为中国边境加上一圈温暖的糖霜描边
+          // 极细柔和奶油糖霜边缘线，绝不生硬抢眼
           for (const b of bounds) {
             new window.AMap.Polygon({
               path: b,
-              strokeColor: '#d98a5b',
-              strokeWeight: 2,
+              strokeColor: '#e2b583',
+              strokeWeight: 1,
+              strokeOpacity: 0.45,
               fillOpacity: 0,
+              bubble: true,
               map,
             })
           }
-
-          const chinaBounds = new window.AMap.Bounds([73.5, 18.0], [135.1, 53.6])
-          map.setLimitBounds(chinaBounds)
 
           mapInstanceRef.current = map
           renderMarkers()
@@ -145,14 +147,14 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
 
       const html = isCurrent
         ? `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
-            <div style="position:relative;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;border:2.5px solid #fff;background:linear-gradient(180deg,#d9914c,#8f4c1c);box-shadow:0 3px 0 #592d0e,0 6px 14px rgba(95,45,10,0.45);">
-              <span style="width:7px;height:7px;border-radius:9999px;background:#e85874;"></span>
+            <div style="position:relative;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;border:2.5px solid #fff;background:linear-gradient(180deg,#e09b56,#8f4c1c);box-shadow:0 3px 0 #592d0e,0 6px 14px rgba(95,45,10,0.45);">
+              <span style="width:8px;height:8px;border-radius:9999px;background:#e85874;"></span>
             </div>
             <span style="margin-top:4px;white-space:nowrap;border-radius:9999px;border:1.5px solid rgba(255,255,255,0.95);background:#e85874;padding:2px 9px;font-size:11px;font-weight:600;color:#fff;box-shadow:0 2px 6px rgba(180,60,80,0.35);">
               ${entry.isHome ? '🏠 ' : ''}${safeLabel}
             </span>
           </div>`
-        : `<div title="${entry.date} · ${safeLabel}" style="width:12px;height:12px;border-radius:9999px;border:1.5px solid rgba(180,120,60,0.35);background:rgba(201,149,89,0.28);transform:translate(-50%,-50%);cursor:pointer;"></div>`
+        : `<div title="${entry.date} · ${safeLabel}" style="width:11px;height:11px;border-radius:9999px;border:1.5px solid rgba(180,120,60,0.3);background:rgba(201,149,89,0.22);transform:translate(-50%,-50%);cursor:pointer;"></div>`
 
       const marker = new AMap.Marker({
         position: [lng, lat],
@@ -185,15 +187,28 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
   }, [entries, activeEntry?.id, hasSelectedCard])
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-[2rem] border-4 border-[#e5c291] bg-[#f6e6cc] shadow-[0_6px_0_#cfa36b,inset_0_2px_10px_rgba(140,84,40,0.15)] select-none">
+    <div className="relative h-full w-full overflow-hidden rounded-[2rem] border-4 border-[#e5c291] bg-[#f8ebd5] shadow-[0_6px_0_#cfa36b,inset_0_2px_10px_rgba(140,84,40,0.15)]">
+      {/* 马卡龙粉甜街道底图 + 暖焦糖曲奇烘焙滤镜 */}
       <div
         ref={mapContainerRef}
         className="h-full w-full"
-        style={{ filter: 'sepia(0.42) saturate(1.18) brightness(1.01) contrast(0.96)' }}
+        style={{ filter: 'sepia(0.32) saturate(1.22) hue-rotate(-8deg) brightness(1.01)' }}
+      />
+
+      {/* 曲奇烘焙糖粒微纹理层（不拦截任何拖动与点击） */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 opacity-35"
+        style={{
+          backgroundImage:
+            'radial-gradient(#c98b4e 0.85px, transparent 0.85px), radial-gradient(#fff6e5 0.85px, transparent 0.85px)',
+          backgroundSize: '20px 20px',
+          backgroundPosition: '0 0, 10px 10px',
+        }}
       />
 
       <style jsx global>{`
-        .amap-logo, .amap-copyright { opacity: 0.25 !important; transform: scale(0.75); transform-origin: bottom right; }
+        .amap-logo, .amap-copyright { opacity: 0.2 !important; transform: scale(0.7); transform-origin: bottom right; }
       `}</style>
 
       <div className="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5">
@@ -222,7 +237,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
               const [lng, lat] = resolveEntryLngLat(activeEntry)
               map.setZoomAndCenter(16, [lng, lat], false, 400)
             } else {
-              map.setZoomAndCenter(12, [113.2644, 23.155], false, 400)
+              map.setZoomAndCenter(13, [113.255, 23.165], false, 400)
             }
           }}
           aria-label="居中定位"
