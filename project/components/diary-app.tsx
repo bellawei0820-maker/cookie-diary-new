@@ -204,7 +204,7 @@ export function DiaryApp({ today }: { today: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 sm:px-6 sm:pb-5 lg:flex-row lg:gap-6">
-        <section aria-label="专属情侣地图" className="relative min-h-[30dvh] flex-1">
+        <section aria-label="专属情侣地图" className="relative min-h-[28dvh] flex-1">
           <CookieMap
             entries={entries}
             activeEntry={selectedEntry}
@@ -227,7 +227,7 @@ export function DiaryApp({ today }: { today: string }) {
           {cardOpen && (
             <motion.div
               key={selectedEntry?.id || 'welcome'}
-              className="max-h-[45dvh] min-h-0 shrink-0 lg:max-h-none lg:w-[420px] lg:py-1"
+              className="max-h-[50dvh] min-h-0 shrink-0 lg:max-h-none lg:w-[420px] lg:py-1"
               initial={isDesktop ? { opacity: 0, x: 60, rotate: 2 } : { opacity: 0, y: 60 }}
               animate={{ opacity: 1, x: 0, y: 0, rotate: 0 }}
               exit={isDesktop ? { opacity: 0, x: 40, rotate: -1 } : { opacity: 0, y: 40 }}
