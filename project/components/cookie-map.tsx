@@ -138,28 +138,35 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
       markersRef.current = []
     }
 
+    const homeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`
+
     for (const entry of entries) {
       const [lng, lat] = resolveEntryLngLat(entry)
       const isCurrent = Boolean(hasSelectedCard && activeEntry?.id === entry.id)
       const label = entry.isHome ? entry.spot || '悠享居' : entry.spot || entry.place
       const safeLabel = label.replace(/[<>&"']/g, '')
 
-      const html = isCurrent
-        ? `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
-            <div style="position:relative;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;border:2.5px solid #fff;background:linear-gradient(180deg,#e09b56,#8f4c1c);box-shadow:0 3px 0 #592d0e,0 6px 14px rgba(95,45,10,0.45);">
-              <span style="width:8px;height:8px;border-radius:9999px;background:#e85874;"></span>
-            </div>
-            <span style="margin-top:4px;white-space:nowrap;border-radius:9999px;border:1.5px solid rgba(255,255,255,0.95);background:#e85874;padding:2px 9px;font-size:11px;font-weight:600;color:#fff;box-shadow:0 2px 6px rgba(180,60,80,0.35);">
-              ${entry.isHome ? '🏠 ' : ''}${safeLabel}
-            </span>
-          </div>`
-        : `<div title="${entry.date} · ${safeLabel}" style="width:14px;height:14px;border-radius:9999px;border:2px solid rgba(255,255,255,0.85);background:rgba(198,131,66,0.62);box-shadow:0 1px 4px rgba(120,66,24,0.28);transform:translate(-50%,-50%);cursor:pointer;"></div>`
+      let html = ''
+      if (isCurrent) {
+        html = `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
+          <div style="position:relative;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;border:2.5px solid #fff;background:${entry.isHome ? 'linear-gradient(180deg,#fb923c,#ea580c)' : 'linear-gradient(180deg,#e09b56,#8f4c1c)'};box-shadow:0 3px 0 #592d0e,0 6px 14px rgba(95,45,10,0.45);">
+            ${entry.isHome ? homeSvg : '<span style="width:8px;height:8px;border-radius:9999px;background:#e85874;"></span>'}
+          </div>
+          <span style="margin-top:4px;white-space:nowrap;border-radius:9999px;border:1.5px solid rgba(255,255,255,0.95);background:#e85874;padding:2px 9px;font-size:11px;font-weight:600;color:#fff;box-shadow:0 2px 6px rgba(180,60,80,0.35);">
+            ${entry.isHome ? '🏠 ' : ''}${safeLabel}
+          </span>
+        </div>`
+      } else if (entry.isHome) {
+        html = `<div title="${entry.date} · ${safeLabel}" style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:9999px;border:2px solid rgba(255,255,255,0.92);background:rgba(249,115,22,0.78);box-shadow:0 2px 6px rgba(154,52,18,0.32);transform:translate(-50%,-50%);cursor:pointer;">${homeSvg}</div>`
+      } else {
+        html = `<div title="${entry.date} · ${safeLabel}" style="width:14px;height:14px;border-radius:9999px;border:2px solid rgba(255,255,255,0.85);background:rgba(198,131,66,0.62);box-shadow:0 1px 4px rgba(120,66,24,0.28);transform:translate(-50%,-50%);cursor:pointer;"></div>`
+      }
 
       const marker = new AMap.Marker({
         position: [lng, lat],
         content: html,
         offset: new AMap.Pixel(0, 0),
-        zIndex: isCurrent ? 200 : 50,
+        zIndex: isCurrent ? 200 : entry.isHome ? 90 : 50,
       })
 
       marker.on('click', () => {
