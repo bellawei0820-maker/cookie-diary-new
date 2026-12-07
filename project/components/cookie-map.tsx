@@ -153,7 +153,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
               ${entry.isHome ? '🏠 ' : ''}${safeLabel}
             </span>
           </div>`
-        : `<div title="${entry.date} · ${safeLabel}" style="width:11px;height:11px;border-radius:9999px;border:1.5px solid rgba(180,120,60,0.3);background:rgba(201,149,89,0.22);transform:translate(-50%,-50%);cursor:pointer;"></div>`
+        : `<div title="${entry.date} · ${safeLabel}" style="width:14px;height:14px;border-radius:9999px;border:2px solid rgba(255,255,255,0.85);background:rgba(198,131,66,0.62);box-shadow:0 1px 4px rgba(120,66,24,0.28);transform:translate(-50%,-50%);cursor:pointer;"></div>`
 
       const marker = new AMap.Marker({
         position: [lng, lat],
