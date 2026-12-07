@@ -56,8 +56,8 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
       if (cancelled || !mapContainerRef.current || !window.AMap) return
       if (mapInstanceRef.current) return
 
-      const initialCenter = activeEntry && hasSelectedCard ? resolveEntryLngLat(activeEntry) : [113.255, 23.165]
-      const initialZoom = activeEntry && hasSelectedCard ? 16 : 13
+      const initialCenter = activeEntry && hasSelectedCard ? resolveEntryLngLat(activeEntry) : [113.2644, 23.155]
+      const initialZoom = 12
 
       window.AMap.plugin(['AMap.DistrictSearch'], () => {
         if (cancelled || !mapContainerRef.current || mapInstanceRef.current) return
@@ -180,7 +180,7 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
 
     if (activeEntry && hasSelectedCard) {
       const [lng, lat] = resolveEntryLngLat(activeEntry)
-      map.setZoomAndCenter(16, [lng, lat], false, 450)
+      map.setZoomAndCenter(12, [lng, lat], false, 450)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, activeEntry?.id, hasSelectedCard])
@@ -208,7 +208,6 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
         .amap-logo, .amap-copyright { opacity: 0.2 !important; transform: scale(0.7); transform-origin: bottom left; }
       `}</style>
 
-      {/* 缩放与居中按钮移至地图右下角，彻底避开左侧日历豆豆 */}
       <div className="absolute bottom-3 right-3 z-20 flex flex-col gap-1.5">
         <button
           type="button"
@@ -233,9 +232,9 @@ export function CookieMap({ entries, activeEntry, hasSelectedCard = true, onSele
             if (!map) return
             if (activeEntry && hasSelectedCard) {
               const [lng, lat] = resolveEntryLngLat(activeEntry)
-              map.setZoomAndCenter(16, [lng, lat], false, 400)
+              map.setZoomAndCenter(12, [lng, lat], false, 400)
             } else {
-              map.setZoomAndCenter(13, [113.255, 23.165], false, 400)
+              map.setZoomAndCenter(12, [113.2644, 23.155], false, 400)
             }
           }}
           aria-label="居中定位"
